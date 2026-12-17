@@ -113,6 +113,73 @@ CREATE TABLE IF NOT EXISTS constituent_breadth (
     PRIMARY KEY (group_id, date)
 );
 
+-- 首都圏不動産 (国土交通省 不動産情報ライブラリ)
+CREATE TABLE IF NOT EXISTS re_transactions (
+    prefecture_code     VARCHAR NOT NULL,
+    year                INTEGER NOT NULL,
+    quarter             INTEGER NOT NULL,
+    period              DATE NOT NULL,
+    category            VARCHAR,   -- transaction (取引価格) / contract (成約価格)
+    kind                VARCHAR,   -- condo / land / house / other
+    kind_label          VARCHAR,
+    region              VARCHAR,
+    municipality_code   VARCHAR,
+    prefecture          VARCHAR,
+    municipality        VARCHAR,
+    district_name       VARCHAR,
+    trade_price         BIGINT,
+    unit_price_m2       DOUBLE,
+    area_m2             DOUBLE,
+    area_capped         BOOLEAN,
+    total_floor_area_m2 DOUBLE,
+    floor_plan          VARCHAR,
+    building_year       INTEGER,
+    structure           VARCHAR,
+    use_                VARCHAR,
+    purpose             VARCHAR,
+    city_planning       VARCHAR,
+    coverage_ratio      DOUBLE,
+    floor_area_ratio    DOUBLE,
+    renovation          VARCHAR,
+    remarks             VARCHAR,
+    source              VARCHAR,
+    fetched_at          TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS re_fetch_log (
+    prefecture_code VARCHAR NOT NULL,
+    year            INTEGER NOT NULL,
+    quarter         INTEGER NOT NULL,
+    rows            BIGINT,
+    status          VARCHAR,
+    first_seen_at   TIMESTAMP,
+    fetched_at      TIMESTAMP,
+    PRIMARY KEY (prefecture_code, year, quarter)
+);
+
+CREATE TABLE IF NOT EXISTS re_areas (
+    area_id VARCHAR PRIMARY KEY,
+    name    VARCHAR,
+    codes   VARCHAR,
+    ranges  VARCHAR
+);
+
+CREATE TABLE IF NOT EXISTS re_quarterly (
+    area_id         VARCHAR NOT NULL,
+    kind            VARCHAR NOT NULL,
+    category        VARCHAR NOT NULL,
+    period          DATE NOT NULL,
+    n               BIGINT,
+    median_price    DOUBLE,
+    median_unit_m2  DOUBLE,
+    p25_unit_m2     DOUBLE,
+    p75_unit_m2     DOUBLE,
+    median_area_m2  DOUBLE,
+    median_age      DOUBLE,
+    hedonic_index   DOUBLE,
+    PRIMARY KEY (area_id, kind, category, period)
+);
+
 CREATE TABLE IF NOT EXISTS data_quality_events (
     symbol  VARCHAR NOT NULL,
     date    DATE NOT NULL,

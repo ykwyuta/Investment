@@ -10,6 +10,7 @@ mod fetch;
 mod indicators;
 mod ops;
 mod proposal;
+mod realestate;
 mod serve;
 mod site;
 mod stats;
@@ -41,6 +42,8 @@ enum PartArg {
     Prices,
     Macro,
     News,
+    /// 首都圏不動産 (REINFOLIB_API_KEY が必要)
+    Realestate,
 }
 
 #[derive(Subcommand)]
@@ -204,9 +207,14 @@ fn main() -> Result<()> {
             let conn = open()?;
             let parts = parts(&only);
             let r = collect::run(&cfg, &conn, &parts)?;
-            println!("prices: {} rows, macro: {} rows, news: {} new, errors: {}", r.prices_rows, r.macro_rows, r.news_rows, r.errors.len());
+            println!("prices: {} rows, macro: {} rows, news: {} new, realestate: {} rows, errors: {}",
+                r.prices_rows, r.macro_rows, r.news_rows, r.realestate_rows, r.errors.len());
         }
-        Cmd::Process => collect::process(&cfg, &open()?)?,
+        Cmd::Process => {
+            let conn = open()?;
+            collect::process(&cfg, &conn)?;
+            realestate::process(&cfg, &conn)?;
+        }
         Cmd::Brief { agent, date, out } => {
             let conn = open()?;
             let as_of = match date {
@@ -252,7 +260,7 @@ fn main() -> Result<()> {
             let r = collect::run(&cfg, &conn, &parts(&[]))?;
             eprintln!("collect: {} errors", r.errors.len());
             ops::state::log_event(&root, "collect", if r.errors.is_empty() { "ok" } else { "warning" },
-                &format!("prices {} / macro {} / news {} / errors {}", r.prices_rows, r.macro_rows, r.news_rows, r.errors.len()))?;
+                &format!("prices {} / macro {} / news {} / realestate {} / errors {}", r.prices_rows, r.macro_rows, r.news_rows, r.realestate_rows, r.errors.len()))?;
             if publish_briefs {
                 publish(&cfg, &conn, None, true)?;
             }
@@ -323,13 +331,14 @@ fn main() -> Result<()> {
 }
 
 fn parts(only: &[PartArg]) -> Vec<collect::Part> {
-    let all = [PartArg::Prices, PartArg::Macro, PartArg::News];
+    let all = [PartArg::Prices, PartArg::Macro, PartArg::News, PartArg::Realestate];
     let sel = if only.is_empty() { &all[..] } else { only };
     sel.iter()
         .map(|p| match p {
             PartArg::Prices => collect::Part::Prices,
             PartArg::Macro => collect::Part::Macro,
             PartArg::News => collect::Part::News,
+            PartArg::Realestate => collect::Part::RealEstate,
         })
         .collect()
 }
@@ -461,7 +470,16 @@ mod pipeline_tests {
         let b = brief::build(&cfg, &conn, "codex", as_of).unwrap();
         assert!(b.snapshot.instruments.iter().all(|i| i.date <= as_of), "brief must not leak future data");
         let md = brief::to_markdown(&b);
-        assert!(md.contains("## 6. ペルソナ"));
+        assert!(md.contains("## 7. ペルソナ"));
+        // 不動産: デモの公表日 (四半期末 + 100 日) より後の四半期は含めない
+        let re = b.realestate.as_ref().expect("realestate snapshot");
+        let latest = re.latest_period.unwrap();
+        assert!(latest + chrono::Months::new(3) + chrono::Days::new(99) <= as_of, "realestate leaks unpublished quarter: {latest}");
+        assert!(md.contains("## 4. 首都圏の不動産市況") && md.contains("不動産情報ライブラリ"));
+        let condo = re.rows.iter().find(|r| r.area_id == "tokyo-23" && r.kind == "condo" && r.category == "transaction").unwrap();
+        // デモの真の価格上昇は四半期 +1.2% (前年比 約 +4.9%)
+        let yoy = condo.yoy_index.expect("index yoy");
+        assert!((yoy - (0.048f64*1.0).exp_m1()).abs() < 0.03, "hedonic yoy {yoy}");
         assert!(md.contains("## 2. ETF の構成銘柄"));
         assert_eq!(b.snapshot.constituents.len(), cfg.groups.len());
         for g in &b.snapshot.constituents {
@@ -491,7 +509,8 @@ mod pipeline_tests {
         site::build(&cfg, &conn, &[p], out.path()).unwrap();
         for f in ["index.html", "market.html", "sql.html", "scoreboard.html", "personas/young-nisa.html",
                   "dates/2026-01-15/codex.html", "data/parquet/prices_daily.parquet", "data/market/summary.json",
-                  "data/market/constituents.json", "data/market/stocks.json", "data/parquet/constituent_breadth.parquet"] {
+                  "data/market/constituents.json", "data/market/stocks.json", "data/parquet/constituent_breadth.parquet",
+                  "realestate.html", "data/realestate/quarterly.json", "data/parquet/re_quarterly.parquet"] {
             assert!(out.path().join(f).exists(), "{f} missing");
         }
     }

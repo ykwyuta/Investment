@@ -18,6 +18,9 @@ pub const TABLES: &[(&str, &str)] = &[
     ("stocks", "構成銘柄の分析用の個別株 (業種・所属グループ。配分には使えない)"),
     ("constituent_groups", "構成銘柄グループと対応する ETF"),
     ("constituent_breadth", "構成銘柄グループの日次集計 (移動平均超え比率・ETF と等ウェイト平均の比較など)"),
+    ("re_areas", "首都圏不動産の集計エリア (市区町村コード)"),
+    ("re_quarterly", "首都圏不動産の四半期集計 (エリア×種類×価格区分。㎡単価の分位点・品質調整指数)。出典: 国土交通省 不動産情報ライブラリをもとに集計・加工"),
+    ("re_fetch_log", "首都圏不動産の取得履歴 (都道府県×四半期)"),
     ("macro_series", "マクロ指標マスタ"),
     ("macro_observations", "マクロ指標の観測値 (FRED)"),
     ("news", "ニュース見出し"),
@@ -31,6 +34,7 @@ pub const TABLES: &[(&str, &str)] = &[
 pub fn export_all(cfg: &Config, conn: &Connection, out: &Path) -> Result<()> {
     export_parquet(conn, &out.join("data/parquet"))?;
     export_market_json(cfg, conn, &out.join("data/market"))?;
+    export_realestate_json(cfg, conn, &out.join("data/realestate"))?;
     Ok(())
 }
 
@@ -200,5 +204,48 @@ fn export_market_json(cfg: &Config, conn: &Connection, dir: &Path) -> Result<()>
         }
     }
     write_json(&dir.join("correlation_history.json"), &json!(corr_series))?;
+    Ok(())
+}
+
+fn export_realestate_json(cfg: &Config, conn: &Connection, dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let Some(re) = &cfg.realestate else {
+        write_json(&dir.join("summary.json"), &json!(null))?;
+        return Ok(());
+    };
+    let snap = crate::realestate::snapshot(cfg, conn, chrono::Utc::now().date_naive())?;
+    write_json(&dir.join("summary.json"), &serde_json::to_value(&snap)?)?;
+    let areas: Vec<Value> = re.areas.iter().map(|a| json!({"id": a.id, "name": a.name})).collect();
+    let mut st = conn.prepare(
+        "SELECT strftime(period, '%Y-%m-%d'), n, median_unit_m2, p25_unit_m2, p75_unit_m2, median_price, median_age, hedonic_index
+         FROM re_quarterly WHERE area_id = ? AND kind = ? AND category = ? ORDER BY period",
+    )?;
+    let mut series = vec![];
+    for a in &re.areas {
+        for (kind, _) in crate::realestate::KINDS {
+            for (cat, _) in crate::realestate::CATEGORIES {
+                let mut cols: [Vec<Value>; 8] = Default::default();
+                let mut rows = st.query(params![a.id, kind, cat])?;
+                while let Some(r) = rows.next()? {
+                    let p: String = r.get(0)?;
+                    let d: NaiveDate = p.parse()?;
+                    cols[0].push(json!(crate::realestate::period_label(d)));
+                    cols[1].push(json!(r.get::<_, i64>(1)?));
+                    for (k, digits) in [(2, 0), (3, 0), (4, 0), (5, -4), (6, 1), (7, 2)] {
+                        cols[k].push(round(r.get(k)?, digits));
+                    }
+                }
+                if cols[0].is_empty() {
+                    continue;
+                }
+                let [period, n, med, p25, p75, price, age, index] = cols;
+                series.push(json!({"area_id": a.id, "kind": kind, "category": cat, "period": period, "n": n,
+                    "median_unit_m2": med, "p25_unit_m2": p25, "p75_unit_m2": p75, "median_price": price,
+                    "median_age": age, "hedonic_index": index}));
+            }
+        }
+    }
+    write_json(&dir.join("quarterly.json"), &json!({"areas": areas, "series": series,
+        "source_note": crate::fetch::reinfolib::SOURCE_NOTE, "api_credit": crate::fetch::reinfolib::API_CREDIT}))?;
     Ok(())
 }

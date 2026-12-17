@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}首都圏不動産 | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">マーケット</p><h1>首都圏の不動産市況</h1>
+<p class="muted" id="re-asof"></p></div></div>
+
+<div id="re-empty" class="card" hidden>
+  <p>不動産データがまだありません。サーバーで国土交通省「不動産情報ライブラリ」の API キー (<code>REINFOLIB_API_KEY</code>) を設定すると、次回のデータ収集から取得されます。</p>
+</div>
+
+<div id="re-body">
+<div class="filters" role="group" aria-label="表示条件">
+  <span class="muted small">種類</span>
+  <select id="re-kind" aria-label="種類">
+    <option value="condo">中古マンション</option><option value="land">土地</option><option value="house">土地と建物 (戸建て等)</option>
+  </select>
+  <span class="muted small">価格区分</span>
+  <select id="re-cat" aria-label="価格区分">
+    <option value="transaction">取引価格 (アンケート)</option><option value="contract">成約価格 (2021年〜)</option>
+  </select>
+  <span class="muted small">指標</span>
+  <select id="re-metric" aria-label="指標">
+    <option value="hedonic_index">品質調整指数</option><option value="median_unit_m2">㎡単価 中央値</option>
+    <option value="median_price">総額 中央値</option><option value="n">取引件数</option>
+  </select>
+</div>
+
+<section class="tiles" id="re-tiles"></section>
+
+<section class="card">
+  <header class="card-head"><h2 id="re-chart-title">エリア別の推移</h2><span class="muted small" id="re-chart-note"></span></header>
+  <div class="picker" id="re-picker"></div>
+  <div id="re-chart" class="chart"></div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>エリアの詳細</h2><select id="re-area" aria-label="エリア"></select></header>
+  <div class="grid cols-2">
+    <div><h4>㎡単価の分布 (25% / 中央値 / 75%, 万円)</h4><div id="re-dist" class="chart"></div></div>
+    <div><h4>取引件数</h4><div id="re-count" class="chart"></div></div>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>エリア一覧 (最新四半期)</h2><span class="muted small" id="re-table-note"></span></header>
+  <div class="table-scroll"><table id="re-table"></table></div>
+</section>
+
+<section class="card">
+  <h2>読み方</h2>
+  <ul class="small">
+    <li><b>品質調整指数</b>: 築年数・面積・市区町村の違いを回帰で取り除いた価格水準 (ヘドニック法、各エリアの最初の四半期 = 100)。㎡単価の中央値は、その四半期に取引された物件の構成 (築浅が多い・都心が多い等) でも動くため、相場の変化は指数で確認します。</li>
+    <li><b>取引価格</b> は国土交通省のアンケート調査に基づく実際の取引価格、<b>成約価格</b> は指定流通機構 (レインズ) の成約情報です。四半期ごとに数ヶ月遅れて公表されます。</li>
+    <li>関係者間取引・競売・持分の売買など、特殊な事情のある取引は集計から除いています。件数が少ない四半期は指数を表示しません。</li>
+    <li>J-REIT・不動産株の動きは <a href="market.html#constituents">マーケット → ETF の構成銘柄 (日本の不動産株・J-REIT)</a> で確認できます。</li>
+  </ul>
+  <p class="muted small" id="re-credit"></p>
+</section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/realestate.js"></script>{% endblock %}

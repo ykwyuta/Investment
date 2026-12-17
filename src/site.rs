@@ -33,6 +33,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("sql.html", include_str!("../templates/sql.html")),
     ("empty.html", include_str!("../templates/empty.html")),
     ("status.html", include_str!("../templates/status.html")),
+    ("realestate.html", include_str!("../templates/realestate.html")),
 ];
 
 const ASSETS: &[(&str, &str)] = &[
@@ -42,6 +43,7 @@ const ASSETS: &[(&str, &str)] = &[
     ("assets/sql.js", include_str!("../assets/sql.js")),
     ("assets/persona.js", include_str!("../assets/persona.js")),
     ("assets/status.js", include_str!("../assets/status.js")),
+    ("assets/realestate.js", include_str!("../assets/realestate.js")),
 ];
 
 pub fn horizon_label(days: i64) -> String {
@@ -253,6 +255,7 @@ pub fn build(cfg: &Config, conn: &Connection, proposals: &[ProposalFile], out: &
 
     // マーケット・SQL
     ctx.render("market.html", "market.html", json!({}))?;
+    ctx.render("realestate.html", "realestate.html", json!({}))?;
     ctx.render("status.html", "status.html", json!({}))?;
     let manifest: Value = std::fs::read_to_string(out.join("data/parquet/manifest.json"))
         .ok()

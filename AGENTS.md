@@ -17,4 +17,4 @@
 - 主要ロジックはすべて Rust (`src/`)。ビルド: `cargo build --release`、テスト: `cargo test --release`
   (DuckDB をソースからビルドするため debug/release 両方をビルドすると時間がかかる。release に統一している)
 - テンプレート: `templates/` (minijinja)、フロントエンド: `assets/` (依存なしの JS。SQL 画面のみ DuckDB-WASM を CDN から読み込む)
-- 設定: `config/*.toml` (銘柄・構成銘柄・ペルソナ・データソース・エージェント)
+- 設定: `config/*.toml` (銘柄・構成銘柄・首都圏不動産・ペルソナ・データソース・エージェント)

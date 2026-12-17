@@ -23,6 +23,8 @@ pub struct Brief<'a> {
     pub personas: &'a [Persona],
     pub investable: Vec<&'a crate::config::Instrument>,
     pub snapshot: Snapshot,
+    /// 首都圏の不動産市況 (データが無ければ None)
+    pub realestate: Option<crate::realestate::RealEstateSnapshot>,
     pub own_history: Vec<PastProposal>,
 }
 
@@ -98,8 +100,9 @@ pub fn build<'a>(cfg: &'a Config, conn: &Connection, agent: &str, as_of: NaiveDa
     anyhow::ensure!(!snapshot.instruments.is_empty(), "no market data on or before {as_of}. Run `invest collect` first.");
     let own_history = own_history(cfg, conn, agent, as_of)?;
     let investable: Vec<_> = cfg.instruments.iter().filter(|i| i.investable).collect();
+    let realestate = crate::realestate::snapshot(cfg, conn, as_of)?;
     // brief_id はエージェントに依存しない市場データ部分のハッシュ (全エージェントが同じ入力を受け取ったことを後で確認できる)
-    let digest_src = serde_json::to_string(&(&snapshot, &cfg.personas, &investable))?;
+    let digest_src = serde_json::to_string(&(&snapshot, &cfg.personas, &investable, &realestate))?;
     let brief_id = crate::collect::hex(&Sha256::digest(digest_src.as_bytes()))[..16].to_string();
     Ok(Brief {
         brief_id,
@@ -109,6 +112,7 @@ pub fn build<'a>(cfg: &'a Config, conn: &Connection, agent: &str, as_of: NaiveDa
         personas: &cfg.personas,
         investable,
         snapshot,
+        realestate,
         own_history,
     })
 }
@@ -161,8 +165,10 @@ pub fn to_markdown(b: &Brief) -> String {
             num(x.change_1m, 2), num(x.change_1y, 2));
     }
 
+    write_realestate(&mut m, b.realestate.as_ref());
+
     let c = &s.correlation;
-    let _ = writeln!(m, "\n## 4. 相関行列 (投資対象, 直近{}営業日の日次リターン)\n", c.window_days);
+    let _ = writeln!(m, "\n## 5. 相関行列 (投資対象, 直近{}営業日の日次リターン)\n", c.window_days);
     let _ = writeln!(m, "| | {} |", c.symbols.join(" | "));
     let _ = writeln!(m, "|---|{}", "---:|".repeat(c.symbols.len()));
     for (i, sym) in c.symbols.iter().enumerate() {
@@ -170,7 +176,7 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m, "| {} | {} |", sym, row.join(" | "));
     }
 
-    let _ = writeln!(m, "\n## 5. 直近のニュース見出し\n");
+    let _ = writeln!(m, "\n## 6. 直近のニュース見出し\n");
     if s.headlines.is_empty() {
         let _ = writeln!(m, "(該当なし)");
     }
@@ -178,7 +184,7 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m, "- {} [{}] {}", h.published_at, h.source, h.title);
     }
 
-    let _ = writeln!(m, "\n## 6. ペルソナ\n");
+    let _ = writeln!(m, "\n## 7. ペルソナ\n");
     for p in b.personas {
         let _ = writeln!(m, "### `{}` {}\n", p.id, p.name);
         let _ = writeln!(m, "- {}歳 / {} / リスク許容度 {}/5 / 投資期間 {}年", p.age, p.occupation, p.risk_tolerance, p.horizon_years);
@@ -200,12 +206,12 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m);
     }
 
-    let _ = writeln!(m, "## 7. 使用可能な銘柄 (allocation の symbol)\n");
+    let _ = writeln!(m, "## 8. 使用可能な銘柄 (allocation の symbol)\n");
     for i in &b.investable {
         let _ = writeln!(m, "- `{}` {} ({}, {})", i.symbol, i.name, i.asset_class, i.currency);
     }
 
-    let _ = writeln!(m, "\n## 8. あなた自身の過去の提案と事後評価 (円建て)\n");
+    let _ = writeln!(m, "\n## 9. あなた自身の過去の提案と事後評価 (円建て)\n");
     if b.own_history.is_empty() {
         let _ = writeln!(m, "(過去の提案はありません)");
     }
@@ -220,8 +226,43 @@ pub fn to_markdown(b: &Brief) -> String {
         }
         let _ = writeln!(m);
     }
-    let _ = writeln!(m, "## 9. 出力\n\n`proposal.template.json` を埋めて `proposal.json` として保存し、`invest submit` で提出してください。スキーマは `docs/proposal-schema.md` を参照。");
+    let _ = writeln!(m, "## 10. 出力\n\n`proposal.template.json` を埋めて `proposal.json` として保存し、`invest submit` で提出してください。スキーマは `docs/proposal-schema.md` を参照。");
     m
+}
+
+fn man(v: Option<f64>) -> String {
+    v.map(|x| format!("{:.1}", x / 10_000.0)).unwrap_or_else(|| "-".into())
+}
+
+fn write_realestate(m: &mut String, re: Option<&crate::realestate::RealEstateSnapshot>) {
+    let _ = writeln!(m, "\n## 4. 首都圏の不動産市況 (参考・配分対象外)\n");
+    let Some(re) = re else {
+        let _ = writeln!(m, "(データなし: サーバーで REINFOLIB_API_KEY を設定すると取得されます)");
+        return;
+    };
+    let _ = writeln!(m, "国土交通省の不動産取引価格情報 (四半期)。不動産は直接配分できないため、J-REIT ETF (1343.T) の判断と、");
+    let _ = writeln!(m, "住宅購入・住み替え・住宅ローンに関わるペルソナへの助言 (actions) に使ってください。");
+    let _ = writeln!(m, "「品質調整指数」は築年数・面積・市区町村を揃えた価格水準 (ヘドニック法)。中央値は取引物件の構成で動くため、両方を見比べてください。\n");
+    let table = |m: &mut String, kind: &str, cat: &str, title: &str| {
+        let rows: Vec<_> = re.rows.iter().filter(|r| r.kind == kind && r.category == cat).collect();
+        if rows.is_empty() {
+            return;
+        }
+        let _ = writeln!(m, "**{title}**\n");
+        let _ = writeln!(m, "| エリア | 四半期 | 件数 | ㎡単価 中央値 (万円) | 前年比 | 品質調整指数 前年比 | 総額 中央値 (万円) | 築年数 中央値 | 指数の推移 (直近8四半期) |");
+        let _ = writeln!(m, "|---|---|---:|---:|---:|---:|---:|---:|---|");
+        for r in rows {
+            let trend: Vec<String> = r.index_trend.iter().map(|(_, v)| v.map(|x| format!("{x:.0}")).unwrap_or_else(|| "-".into())).collect();
+            let _ = writeln!(m, "| {} | {} | {} | {} | {} | {} | {} | {} | {} |", r.area_name,
+                crate::realestate::period_label(r.period), r.n, man(r.median_unit_m2), pct(r.yoy_median_unit), pct(r.yoy_index),
+                man(r.median_price), num(r.median_age, 0), trend.join(" → "));
+        }
+        let _ = writeln!(m);
+    };
+    table(m, "condo", "transaction", "中古マンション (取引価格)");
+    table(m, "land", "transaction", "宅地・土地 (取引価格)");
+    table(m, "condo", "contract", "中古マンション (成約価格, 2021年〜)");
+    let _ = writeln!(m, "{}。{}\n", re.source_note, re.api_credit);
 }
 
 fn write_constituents(m: &mut String, groups: &[stats::GroupSnapshot]) {

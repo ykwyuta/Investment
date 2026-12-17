@@ -76,5 +76,6 @@ pub fn generate(cfg: &Config, conn: &Connection, end: NaiveDate, days: u32) -> R
         collect::store_macro(conn, &s.id, &rows)?;
     }
     collect::process(cfg, conn)?;
+    crate::realestate::demo(cfg, conn, end, &mut || rng.normal())?;
     Ok(())
 }

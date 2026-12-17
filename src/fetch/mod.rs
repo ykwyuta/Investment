@@ -1,5 +1,6 @@
 //! 外部データソースからの取得処理。
 pub mod fred;
+pub mod reinfolib;
 pub mod rss;
 pub mod yahoo;
 

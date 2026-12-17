@@ -148,6 +148,16 @@
         stocks.stale.length ? badge('warning') : badge('ok'));
       if (stocks.stale.length) sb.appendChild(h('div', 'small muted', '古い/未取得: ' + stocks.stale.map((x) => x.symbol + (x.last_date ? ' (' + x.last_date + ')' : '')).join(', ')));
     }
+    const rb = $('fresh-realestate');
+    const re = fresh.realestate;
+    if (rb && re && re.enabled) {
+      const q = re.latest_period ? re.latest_period.slice(0, 4) + '年Q' + (Math.floor((+re.latest_period.slice(5, 7) - 1) / 3) + 1) : '未取得';
+      const ok = re.api_key && re.latest_period && !re.errors;
+      rb.replaceChildren(h('span', null, '首都圏不動産: 最新 ' + q + ' ・ ' + (re.rows || 0).toLocaleString() + ' 件 ・ 最終取得 ' + (re.last_fetch || '–') + ' '),
+        badge(ok ? 'ok' : 'warning'));
+      if (!re.api_key) rb.appendChild(h('div', 'small muted', 'REINFOLIB_API_KEY が未設定のため取得していません'));
+      else if (re.errors) rb.appendChild(h('div', 'small muted', '取得エラー ' + re.errors + ' 件 (次回再試行)'));
+    }
     table($('fresh-macro'), ['系列', '最終日', '#経過', '状態'], fresh.macro.map((x) => [x.series_id, x.last_date, x.age_days, fr(x)]));
     table($('fresh-news'), ['ソース', '最新記事', '#24h新着'], fresh.news.map((x) => [x.name, x.last_published, x.new_24h]));
     table($('quality'), ['日付', '銘柄', '内容', '#値'], ((st && st.data_quality) || []).map((q) =>

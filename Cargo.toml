@@ -17,6 +17,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["rust_cry
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 csv = "1"
+flate2 = "1"
 duckdb = { version = "1.20001", features = ["bundled", "parquet", "json", "chrono"] }
 minijinja = { version = "2", features = ["json"] }
 pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }

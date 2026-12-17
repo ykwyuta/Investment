@@ -25,6 +25,12 @@ etf = "VOO"
 related_etfs = ["VT", "2559.T"]
 
 [[groups]]
+id = "jp-realestate"
+name = "日本の不動産株・J-REIT"
+etf = "1343.T"
+related_etfs = []
+
+[[groups]]
 id = "nasdaq100"
 name = "NASDAQ-100 の主要構成銘柄"
 etf = "QQQ"
@@ -172,8 +178,69 @@ groups = ["jp-large"]
 [[stocks]]
 symbol = "8801.T"
 name = "三井不動産"
-sector = "不動産"
-groups = ["jp-large"]
+sector = "不動産開発"
+groups = ["jp-large", "jp-realestate"]
+
+# 不動産会社・J-REIT (1343.T 東証REIT指数の主要銘柄と大手デベロッパー)。業種は開発・賃貸 / オフィス / 物流 / 総合 で区別する
+[[stocks]]
+symbol = "8802.T"
+name = "三菱地所"
+sector = "不動産開発"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "8830.T"
+name = "住友不動産"
+sector = "不動産開発"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "3289.T"
+name = "東急不動産ホールディングス"
+sector = "不動産開発"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "3231.T"
+name = "野村不動産ホールディングス"
+sector = "不動産開発"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "3003.T"
+name = "ヒューリック"
+sector = "不動産開発"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "8951.T"
+name = "日本ビルファンド投資法人"
+sector = "REIT (オフィス)"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "8952.T"
+name = "ジャパンリアルエステイト投資法人"
+sector = "REIT (オフィス)"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "3283.T"
+name = "日本プロロジスリート投資法人"
+sector = "REIT (物流)"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "8953.T"
+name = "日本都市ファンド投資法人"
+sector = "REIT (商業・総合)"
+groups = ["jp-realestate"]
+
+[[stocks]]
+symbol = "3462.T"
+name = "野村不動産マスターファンド投資法人"
+sector = "REIT (商業・総合)"
+groups = ["jp-realestate"]
 
 # ---------------- 米国 ----------------
 [[stocks]]

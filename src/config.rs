@@ -127,6 +127,48 @@ struct ConstituentsFile {
     stocks: Vec<Stock>,
 }
 
+/// 首都圏不動産の取得・集計設定 (config/realestate.toml)
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RealEstateSettings {
+    pub prefectures: Vec<String>,
+    pub start_year: i32,
+    pub refresh_quarters: u32,
+    pub refresh_days: i64,
+    pub request_interval_ms: u64,
+    #[serde(default)]
+    pub exclude_remarks: Vec<String>,
+    pub min_transactions: usize,
+}
+
+/// 集計エリア: 市区町村コードの列挙または範囲
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RealEstateArea {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub codes: Vec<String>,
+    #[serde(default)]
+    pub ranges: Vec<[u32; 2]>,
+}
+
+impl RealEstateArea {
+    pub fn contains(&self, municipality_code: &str) -> bool {
+        if self.codes.iter().any(|c| c == municipality_code) {
+            return true;
+        }
+        match municipality_code.parse::<u32>() {
+            Ok(n) => self.ranges.iter().any(|[a, b]| (*a..=*b).contains(&n)),
+            Err(_) => false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct RealEstate {
+    pub realestate: RealEstateSettings,
+    pub areas: Vec<RealEstateArea>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct UniverseFile {
     instruments: Vec<Instrument>,
@@ -193,6 +235,8 @@ pub struct Config {
     /// 構成銘柄の分析用 (config/constituents.toml、無ければ空)
     pub groups: Vec<ConstituentGroup>,
     pub stocks: Vec<Stock>,
+    /// 首都圏不動産 (config/realestate.toml、無ければ None)
+    pub realestate: Option<RealEstate>,
     pub sources: Sources,
     pub personas: Vec<Persona>,
 }
@@ -218,6 +262,10 @@ impl Config {
             instruments: universe.instruments,
             groups: constituents.groups,
             stocks: constituents.stocks,
+            realestate: {
+                let p = cfg.join("realestate.toml");
+                if p.exists() { Some(read_toml(&p)?) } else { None }
+            },
             sources,
             personas: personas.personas,
         };
@@ -235,6 +283,16 @@ impl Config {
             );
             for e in &g.related_etfs {
                 anyhow::ensure!(self.instrument(e).is_some(), "constituent group {}: unknown related etf {e}", g.id);
+            }
+        }
+        if let Some(re) = &self.realestate {
+            let mut ids = std::collections::HashSet::new();
+            for a in &re.areas {
+                anyhow::ensure!(ids.insert(a.id.as_str()), "realestate area {} is listed twice", a.id);
+                anyhow::ensure!(!a.codes.is_empty() || !a.ranges.is_empty(), "realestate area {} has no codes", a.id);
+            }
+            for p in &re.realestate.prefectures {
+                anyhow::ensure!(p.len() == 2 && p.chars().all(|c| c.is_ascii_digit()), "realestate: bad prefecture code {p}");
             }
         }
         let mut seen = std::collections::HashSet::new();
@@ -318,6 +376,11 @@ mod tests {
         assert!(c.personas.len() >= 3);
         assert!(c.instrument("CASH_JPY").unwrap().synthetic);
         assert!(!c.groups.is_empty());
+        let re = c.realestate.as_ref().expect("realestate.toml");
+        let central = re.areas.iter().find(|a| a.id == "tokyo-central").unwrap();
+        assert!(central.contains("13103") && !central.contains("13112"));
+        let yokohama = re.areas.iter().find(|a| a.id == "yokohama").unwrap();
+        assert!(yokohama.contains("14104") && !yokohama.contains("14131"));
         for g in &c.groups {
             assert!(c.group_members(&g.id).count() >= 5, "group {} has too few members", g.id);
         }

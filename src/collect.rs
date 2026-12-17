@@ -14,6 +14,7 @@ pub enum Part {
     Prices,
     Macro,
     News,
+    RealEstate,
 }
 
 #[derive(Debug, Default, serde::Serialize)]
@@ -21,6 +22,7 @@ pub struct Report {
     pub prices_rows: usize,
     pub macro_rows: usize,
     pub news_rows: usize,
+    pub realestate_rows: usize,
     pub errors: Vec<String>,
 }
 
@@ -116,6 +118,18 @@ pub fn run(cfg: &Config, conn: &Connection, parts: &[Part]) -> Result<Report> {
                     report.errors.push(format!("news {}: {e:#}", f.id));
                 }
             }
+        }
+    }
+    if parts.contains(&Part::RealEstate) {
+        match crate::realestate::collect(cfg, conn, &client) {
+            Ok(r) => {
+                report.realestate_rows += r.rows;
+                report.errors.extend(r.errors);
+                if r.rows > 0 {
+                    crate::realestate::process(cfg, conn)?;
+                }
+            }
+            Err(e) => report.errors.push(format!("realestate: {e:#}")),
         }
     }
     if parts.contains(&Part::Prices) {

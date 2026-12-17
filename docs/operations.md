@@ -116,6 +116,7 @@ Access 設定が無い状態では 127.0.0.1 以外で待ち受けない (`--ins
 |---|---|
 | `github.com`, `api.github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | fetch/push、Releases |
 | `query1.finance.yahoo.com`, `fred.stlouisfed.org` (`api.stlouisfed.org`), 各 RSS | 市場データ収集 |
+| `www.reinfolib.mlit.go.jp` | 首都圏不動産 (国土交通省 不動産情報ライブラリ API。`REINFOLIB_API_KEY` 設定時のみ) |
 | `*.cloudflareaccess.com` | JWT 公開鍵 (JWKS) |
 | Cloudflare Tunnel (`region1.v2.argotunnel.com` 等, 443/7844) | cloudflared |
 

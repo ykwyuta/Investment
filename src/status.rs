@@ -52,6 +52,21 @@ pub fn build(cfg: &Config, conn: &Connection) -> Result<Value> {
     }
     let stocks = json!({"total": cfg.stocks.len(), "fresh": fresh_stocks, "stale": stale_stocks});
 
+    // 首都圏不動産: 設定・API キーの有無・最新四半期・取得エラー
+    let realestate = if cfg.realestate.is_some() {
+        let (latest, rows, last_fetch, errors): (Option<NaiveDate>, i64, Option<String>, i64) = conn.query_row(
+            "SELECT max(make_date(year, (quarter - 1) * 3 + 1, 1)) FILTER (WHERE rows > 0), coalesce(sum(rows), 0)::BIGINT,
+                    strftime(max(fetched_at), '%Y-%m-%d %H:%M'), count(*) FILTER (WHERE status = 'error')
+             FROM re_fetch_log",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )?;
+        json!({"enabled": true, "api_key": std::env::var(crate::realestate::API_KEY_ENV).map(|k| !k.trim().is_empty()).unwrap_or(false),
+               "latest_period": latest, "rows": rows, "last_fetch": last_fetch, "errors": errors})
+    } else {
+        json!({"enabled": false})
+    };
+
     let mut macros = vec![];
     let mut st = conn.prepare("SELECT max(date), count(*) FROM macro_observations WHERE series_id = ?")?;
     for s in &cfg.sources.fred {
@@ -105,7 +120,7 @@ pub fn build(cfg: &Config, conn: &Connection) -> Result<Value> {
         "version": crate::ops::LONG_VERSION,
         "latest_market_date": latest_market,
         "batch_runs": runs,
-        "freshness": {"instruments": instruments, "stocks": stocks, "macro": macros, "news": feeds},
+        "freshness": {"instruments": instruments, "stocks": stocks, "macro": macros, "news": feeds, "realestate": realestate},
         "agents": {"ids": cfg.settings.agents.ids, "dates": dates, "items": agents},
         "data_quality": quality,
         "tables": tables,

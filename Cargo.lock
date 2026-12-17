@@ -1367,6 +1367,7 @@ dependencies = [
  "clap",
  "csv",
  "duckdb",
+ "flate2",
  "jsonwebtoken",
  "minijinja",
  "pulldown-cmark",
