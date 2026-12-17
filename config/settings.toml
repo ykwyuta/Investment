@@ -1,0 +1,22 @@
+# システム全体の設定
+[paths]
+database = "data/market.duckdb"
+proposals = "proposals"
+site_out = "public"
+work = "work"
+
+[collect]
+# 初回取得時の期間 (Yahoo Finance range パラメータ)
+initial_range = "5y"
+# 差分取得時の期間
+incremental_range = "1mo"
+request_interval_ms = 400
+user_agent = "invest-batch/0.1"
+
+[agents]
+# 独立して分析を行うエージェント。提案ファイルは proposals/<日付>/<agent>.json に保存される
+ids = ["claude-code", "codex", "antigravity"]
+
+[evaluation]
+# 提案日からの営業日数で事後評価する
+horizons = [5, 21, 63, 126, 252]

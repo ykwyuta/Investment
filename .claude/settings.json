@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./proposals/**)",
+      "Read(./public/**)",
+      "Read(./work/codex/**)",
+      "Read(./work/antigravity/**)",
+      "Bash(cat proposals/*)",
+      "Bash(git show:*proposals*)"
+    ]
+  }
+}

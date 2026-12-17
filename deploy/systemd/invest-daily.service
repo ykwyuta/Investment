@@ -1,0 +1,13 @@
+[Unit]
+Description=invest daily market data batch and site build
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# リポジトリを配置したディレクトリと実行ユーザーに合わせて変更する
+User=invest
+WorkingDirectory=/opt/investment
+Environment=INVEST_RUN_AGENTS=0
+ExecStart=/opt/investment/scripts/daily-batch.sh
+Nice=10

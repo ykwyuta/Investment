@@ -1,0 +1,224 @@
+# 収集対象の銘柄・指数。symbol は Yahoo Finance のティッカー。
+# investable = true の銘柄だけが提案のアロケーションに使用できる (事後評価が可能なため)。
+# asset_class: jp_equity / dm_equity / em_equity / bond / reit / gold / crypto / cash / indicator
+
+# --- 市場指標 (参照用) ---
+[[instruments]]
+symbol = "^N225"
+name = "日経平均株価"
+asset_class = "indicator"
+region = "JP"
+currency = "JPY"
+investable = false
+
+[[instruments]]
+symbol = "^GSPC"
+name = "S&P 500"
+asset_class = "indicator"
+region = "US"
+currency = "USD"
+investable = false
+
+[[instruments]]
+symbol = "^IXIC"
+name = "NASDAQ総合"
+asset_class = "indicator"
+region = "US"
+currency = "USD"
+investable = false
+
+[[instruments]]
+symbol = "^VIX"
+name = "VIX恐怖指数"
+asset_class = "indicator"
+region = "US"
+currency = "USD"
+investable = false
+
+[[instruments]]
+symbol = "USDJPY=X"
+name = "ドル円"
+asset_class = "indicator"
+region = "FX"
+currency = "JPY"
+investable = false
+
+[[instruments]]
+symbol = "EURJPY=X"
+name = "ユーロ円"
+asset_class = "indicator"
+region = "FX"
+currency = "JPY"
+investable = false
+
+[[instruments]]
+symbol = "GC=F"
+name = "金先物"
+asset_class = "indicator"
+region = "Global"
+currency = "USD"
+investable = false
+
+[[instruments]]
+symbol = "CL=F"
+name = "WTI原油先物"
+asset_class = "indicator"
+region = "Global"
+currency = "USD"
+investable = false
+
+# --- 投資対象 (提案に使用可) ---
+[[instruments]]
+symbol = "1306.T"
+name = "NEXT FUNDS TOPIX連動型上場投信"
+asset_class = "jp_equity"
+region = "JP"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "1321.T"
+name = "NEXT FUNDS 日経225連動型上場投信"
+asset_class = "jp_equity"
+region = "JP"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "1489.T"
+name = "NEXT FUNDS 日経平均高配当株50指数連動型上場投信"
+asset_class = "jp_equity"
+region = "JP"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "2559.T"
+name = "MAXIS 全世界株式(オール・カントリー)上場投信"
+asset_class = "dm_equity"
+region = "Global"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "VT"
+name = "Vanguard Total World Stock ETF"
+asset_class = "dm_equity"
+region = "Global"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "VOO"
+name = "Vanguard S&P 500 ETF"
+asset_class = "dm_equity"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "QQQ"
+name = "Invesco QQQ Trust"
+asset_class = "dm_equity"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "VWO"
+name = "Vanguard FTSE Emerging Markets ETF"
+asset_class = "em_equity"
+region = "EM"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "2510.T"
+name = "NEXT FUNDS 国内債券・NOMURA-BPI総合連動型上場投信"
+asset_class = "bond"
+region = "JP"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "AGG"
+name = "iShares Core US Aggregate Bond ETF"
+asset_class = "bond"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "TLT"
+name = "iShares 20+ Year Treasury Bond ETF"
+asset_class = "bond"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "TIP"
+name = "iShares TIPS Bond ETF"
+asset_class = "bond"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "1343.T"
+name = "NEXT FUNDS 東証REIT指数連動型上場投信"
+asset_class = "reit"
+region = "JP"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "VNQ"
+name = "Vanguard Real Estate ETF"
+asset_class = "reit"
+region = "US"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "1540.T"
+name = "純金上場信託(現物国内保管型)"
+asset_class = "gold"
+region = "Global"
+currency = "JPY"
+investable = true
+
+[[instruments]]
+symbol = "GLD"
+name = "SPDR Gold Shares"
+asset_class = "gold"
+region = "Global"
+currency = "USD"
+investable = true
+
+[[instruments]]
+symbol = "BTC-USD"
+name = "ビットコイン"
+asset_class = "crypto"
+region = "Global"
+currency = "USD"
+investable = true
+
+# 現金 (価格取得なし。円建てリターン0、ドル現金は為替のみ反映)
+[[instruments]]
+symbol = "CASH_JPY"
+name = "円現金・預金"
+asset_class = "cash"
+region = "JP"
+currency = "JPY"
+investable = true
+synthetic = true
+
+[[instruments]]
+symbol = "CASH_USD"
+name = "米ドル現金・MMF"
+asset_class = "cash"
+region = "US"
+currency = "USD"
+investable = true
+synthetic = true

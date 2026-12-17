@@ -1,0 +1,118 @@
+# 投資戦略の提案対象となるペルソナ (架空の人物像)。
+# benchmark は事後評価で比較する基準ポートフォリオ (universe.toml の investable 銘柄のみ)。
+# max_weight_per_asset_class は提案の検証時にチェックされる上限 (0-1)。
+
+[[personas]]
+id = "young-nisa"
+name = "若手会社員・新NISA積立"
+age = 27
+occupation = "IT企業勤務の会社員 (独身・賃貸)"
+base_currency = "JPY"
+investable_assets_jpy = 3_000_000
+monthly_contribution_jpy = 50_000
+annual_income_jpy = 5_200_000
+risk_tolerance = 5
+horizon_years = 30
+goals = ["老後資金の土台づくり", "30代後半での住宅購入頭金 (500万円) の確保"]
+constraints = ["新NISAつみたて投資枠を毎月満額近く使いたい", "生活防衛資金は別途100万円を預金で確保済み", "個別株の売買をする時間はない"]
+liquidity_needs = "低い (住宅購入の頭金のみ5〜8年後)"
+tax_accounts = ["新NISA (つみたて・成長)", "iDeCo"]
+notes = "相場急落時に狼狽売りしないか不安がある。"
+benchmark = { "2559.T" = 1.0 }
+max_weight_per_asset_class = { crypto = 0.05 }
+
+[[personas]]
+id = "family-education"
+name = "子育て共働き世帯"
+age = 41
+occupation = "共働き (会社員×2)、子ども2人 (8歳・5歳)"
+base_currency = "JPY"
+investable_assets_jpy = 18_000_000
+monthly_contribution_jpy = 120_000
+annual_income_jpy = 13_000_000
+risk_tolerance = 3
+horizon_years = 15
+goals = ["10年後と13年後の大学進学資金 (各800万円)", "住宅ローン繰上返済とのバランス", "老後資金の継続的な積立"]
+constraints = ["教育資金は元本割れを極力避けたい", "住宅ローン残高3,200万円 (変動金利0.6%)"]
+liquidity_needs = "中 (10年後から段階的に取り崩し)"
+tax_accounts = ["新NISA (夫婦2人分)", "iDeCo", "特定口座"]
+notes = "金利上昇局面での住宅ローン負担増を気にしている。"
+benchmark = { "2559.T" = 0.6, "2510.T" = 0.3, "CASH_JPY" = 0.1 }
+max_weight_per_asset_class = { crypto = 0.0 }
+
+[[personas]]
+id = "fire-aspirant"
+name = "FIRE志向の高収入独身"
+age = 35
+occupation = "外資系企業勤務 (独身)"
+base_currency = "JPY"
+investable_assets_jpy = 60_000_000
+monthly_contribution_jpy = 400_000
+annual_income_jpy = 20_000_000
+risk_tolerance = 4
+horizon_years = 10
+goals = ["45歳でのセミリタイア (資産1.5億円)", "取り崩し期の4%ルール運用への移行計画"]
+constraints = ["ドル資産比率を最大70%までに抑えたい", "税負担を考慮して頻繁な売買は避ける"]
+liquidity_needs = "低い"
+tax_accounts = ["新NISA", "特定口座", "企業型DC"]
+notes = "シーケンス・オブ・リターン・リスクへの備えを検討中。"
+benchmark = { "VT" = 0.8, "AGG" = 0.2 }
+max_weight_per_asset_class = { crypto = 0.1 }
+
+[[personas]]
+id = "pre-retirement"
+name = "定年前の資産防衛層"
+age = 57
+occupation = "メーカー管理職 (60歳定年、再雇用予定)"
+base_currency = "JPY"
+investable_assets_jpy = 45_000_000
+monthly_contribution_jpy = 100_000
+annual_income_jpy = 11_000_000
+risk_tolerance = 2
+horizon_years = 8
+goals = ["退職金 (2,500万円見込み) と合わせた老後資金の確保", "60〜65歳の収入減少期の生活費補填"]
+constraints = ["最大ドローダウンを-15%程度に抑えたい", "インフレで実質価値が目減りすることも心配"]
+liquidity_needs = "中 (3年後から取り崩し開始の可能性)"
+tax_accounts = ["新NISA", "特定口座", "iDeCo (60歳で受取)"]
+notes = "2008年の金融危機で大きな損失を出した経験がある。"
+benchmark = { "2559.T" = 0.4, "2510.T" = 0.5, "CASH_JPY" = 0.1 }
+max_weight_per_asset_class = { crypto = 0.0, dm_equity = 0.5 }
+
+[[personas]]
+id = "retiree-income"
+name = "年金生活の取り崩し層"
+age = 71
+occupation = "年金受給者 (夫婦二人暮らし)"
+base_currency = "JPY"
+investable_assets_jpy = 30_000_000
+monthly_contribution_jpy = -150_000
+annual_income_jpy = 3_600_000
+risk_tolerance = 1
+horizon_years = 20
+goals = ["毎月15万円の取り崩しを20年続けられる資産寿命の確保", "介護・医療費への備え"]
+constraints = ["分配金・配当によるインカムを重視", "値動きの大きい資産は全体の30%以内", "為替リスクは限定的にしたい"]
+liquidity_needs = "高い (毎月取り崩し)"
+tax_accounts = ["新NISA", "特定口座"]
+notes = "複雑な商品は理解できないため避けたい。"
+benchmark = { "1489.T" = 0.2, "2510.T" = 0.5, "1343.T" = 0.1, "CASH_JPY" = 0.2 }
+max_weight_per_asset_class = { crypto = 0.0, em_equity = 0.05, dm_equity = 0.2 }
+
+[[personas]]
+id = "active-swing"
+name = "相場観で動く中期アクティブ投資家"
+age = 46
+occupation = "自営業 (個人事業主)"
+base_currency = "JPY"
+investable_assets_jpy = 25_000_000
+monthly_contribution_jpy = 200_000
+annual_income_jpy = 15_000_000
+risk_tolerance = 4
+horizon_years = 1
+goals = ["数週間〜数ヶ月単位のタクティカル・アロケーションで指数を上回る", "大きな下落局面の回避"]
+constraints = ["信用取引・デリバティブは使わない", "1銘柄あたり最大40%"]
+liquidity_needs = "中"
+tax_accounts = ["特定口座", "小規模企業共済"]
+notes = "マクロ指標・テクニカル指標の変化を重視し、提案の根拠となる数値を求めている。"
+benchmark = { "VT" = 0.4, "1306.T" = 0.3, "AGG" = 0.3 }
+max_weight_per_asset_class = { crypto = 0.15 }
+max_weight_per_symbol = 0.4

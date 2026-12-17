@@ -1,0 +1,39 @@
+{% macro regime(r) -%}
+{%- set labels = {"risk_on": "リスクオン", "neutral": "中立", "risk_off": "リスクオフ"} -%}
+<span class="badge regime-{{ r }}">{{ labels[r] or r }}</span>
+{%- endmacro %}
+
+{% macro stance(s) -%}
+{%- set labels = {"aggressive": "積極", "growth": "成長", "balanced": "バランス", "conservative": "安定", "defensive": "守備"} -%}
+<span class="badge stance">{{ labels[s] or s }}</span>
+{%- endmacro %}
+
+{% macro alloc_bar(segments) -%}
+<div class="alloc-bar" role="img" aria-label="アロケーション">
+{%- for s in segments %}<span class="seg c-{{ s.class }}" style="flex-grow: {{ s.weight }}" tabindex="0"
+  data-tip="{{ s.symbol }} {{ s.name }}|{{ s.weight|pct }}|{{ s.class_label }}"></span>{% endfor -%}
+</div>
+{%- endmacro %}
+
+{% macro alloc_table(segments, with_rationale=false) -%}
+<table class="alloc-table">
+  <thead><tr><th>銘柄</th><th>資産クラス</th><th class="num">比率</th>{% if with_rationale %}<th>理由</th>{% endif %}</tr></thead>
+  <tbody>
+  {%- for s in segments %}
+  <tr><td><span class="key c-{{ s.class }}"></span><code>{{ s.symbol }}</code> <span class="muted">{{ s.name }}</span></td>
+      <td>{{ s.class_label }}</td><td class="num">{{ s.weight|pct }}</td>{% if with_rationale %}<td>{{ s.rationale }}</td>{% endif %}</tr>
+  {%- endfor %}
+  </tbody>
+</table>
+{%- endmacro %}
+
+{% macro legend(classes) -%}
+<ul class="legend">{% for c in classes %}<li><span class="key c-{{ c.key }}"></span>{{ c.label }}</li>{% endfor %}</ul>
+{%- endmacro %}
+
+{% macro evals(list) -%}
+{%- if list %}<ul class="evals">{% for e in list %}
+<li><span class="muted">{{ e.label }}後</span> <strong class="{{ 'pos' if e.ret >= 0 else 'neg' }}">{{ e.ret|spct }}</strong>
+{%- if e.excess is not none %} <span class="muted">基準比</span> <span class="{{ 'pos' if e.excess >= 0 else 'neg' }}">{{ e.excess|spct }}</span>{% endif %}</li>
+{% endfor %}</ul>{% else %}<p class="muted small">事後評価: 期間未到来</p>{% endif -%}
+{%- endmacro %}

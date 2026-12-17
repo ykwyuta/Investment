@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ persona.name }} | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">ペルソナ別の振り返り</p><h1>{{ persona.name }}</h1>
+<p class="muted">{{ persona.age }}歳 ・ {{ persona.occupation }}</p></div></div>
+<section class="grid cols-2">
+  <article class="card">
+    <h3>プロフィール</h3>
+    <dl class="kv">
+      <dt>運用資産</dt><dd>{{ persona.investable_assets_jpy|man }}</dd>
+      <dt>毎月の積立 / 取り崩し</dt><dd>{{ persona.monthly_contribution_jpy|man }}</dd>
+      <dt>年収</dt><dd>{{ persona.annual_income_jpy|man }}</dd>
+      <dt>リスク許容度</dt><dd>{{ persona.risk_tolerance }}/5</dd>
+      <dt>投資期間</dt><dd>{{ persona.horizon_years }}年</dd>
+      <dt>流動性</dt><dd>{{ persona.liquidity_needs }}</dd>
+      <dt>口座</dt><dd>{{ persona.tax_accounts|join("、") }}</dd>
+    </dl>
+    {% if persona.notes %}<p class="small">{{ persona.notes }}</p>{% endif %}
+  </article>
+  <article class="card">
+    <h3>目標と制約</h3>
+    <ul>{% for g in persona.goals %}<li>{{ g }}</li>{% endfor %}</ul>
+    <ul class="muted">{% for g in persona.constraints %}<li>{{ g }}</li>{% endfor %}</ul>
+    <h4>評価ベンチマーク</h4>
+    <ul class="small">{% for b in benchmark %}<li><code>{{ b.symbol }}</code> {{ b.name }} {{ b.weight|pct }}</li>{% endfor %}</ul>
+  </article>
+</section>
+
+<section class="card">
+  <h2>リスク資産比率の推移（エージェント別）</h2>
+  <p class="muted small">株式・REIT・暗号資産の合計ウェイト。提案ごとのスタンスの変化を確認できます。</p>
+  <div id="risk-chart" class="chart" data-chart='{{ chart|tojson }}'></div>
+</section>
+
+<section>
+  <h2>提案の時系列</h2>
+  {{ m.legend(asset_classes) }}
+  <table class="timeline">
+    <thead><tr><th>日付</th>{% for a in agents %}<th>{{ a }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr><td><a href="{{ root }}dates/{{ r.date }}.html">{{ r.date }}</a></td>
+      {% for c in r.cells %}<td>
+        {% if c.present %}
+          <div class="cell-head">{{ m.stance(c.stance) }} <a class="small" href="{{ root }}dates/{{ r.date }}/{{ c.agent }}.html#{{ persona.id }}">全文</a></div>
+          {{ m.alloc_bar(c.segments) }}
+          <p class="small">{{ c.summary }}</p>
+          {{ m.evals(c.evals) }}
+        {% else %}<span class="muted">–</span>{% endif %}
+      </td>{% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/persona.js"></script>{% endblock %}

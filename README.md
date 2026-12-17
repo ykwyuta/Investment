@@ -1,1 +1,108 @@
-# Investment
+# 投資戦略ラボ (invest)
+
+市場データを毎日収集して DuckDB に蓄積し、**Claude Code / Codex / Antigravity が互いの結果を見ずに独立して**
+事前定義したペルソナ向けの投資戦略を提案し、その提案を静的サイトで蓄積・振り返る仕組みです。
+主要ロジック (収集・加工・指標計算・ブリーフ生成・検証・事後評価・データエクスポート・サイト生成・配信) はすべて Rust で実装しています。
+Arm64 Linux (aarch64) での稼働を想定しています。
+
+```
+            ┌──────────────── invest collect (日次バッチ) ────────────────┐
+ Yahoo Finance (日足) ─┐                                                  │
+ FRED (マクロ指標)  ───┼─▶ 取得 ─▶ 加工 (リターン/移動平均/ボラ/RSI/DD/ブレッドス) ─▶ DuckDB (data/market.duckdb)
+ RSS (ニュース見出し) ─┘                                                  │
+            └──────────────────────────────────────────────────────────┘
+                                         │
+             invest brief --agent X  ────┤  (市場データ + ペルソナ + 「自分の」過去提案と事後評価のみ)
+                                         ▼
+   ┌─ Claude Code ─┐  ┌──── Codex ────┐  ┌─ Antigravity ─┐   スキル: skills/market-strategist/SKILL.md
+   │ 独立に分析    │  │ 独立に分析    │  │ 独立に分析    │   (互いの提案は参照禁止)
+   └──────┬────────┘  └──────┬────────┘  └──────┬────────┘
+          └── invest submit (検証して proposals/<日付>/<agent>.json に保存) ──┘
+                                         │
+             invest build-site ──────────┴─▶ 提案の取り込み・事後評価 (円建て, 対ベンチマーク)
+                                             Parquet/JSON エクスポート・静的サイト生成 (public/)
+```
+
+## 画面 (静的サイト `public/`)
+
+| ページ | 内容 |
+|---|---|
+| 最新の提案 / 日付別 | エージェント別の市場見通し、ペルソナ別に3エージェントの配分を並べて比較、エージェント間の合意度 |
+| 提案の全文 | 根拠データ、自己レビュー、配分理由、アクション、リスク、見直しトリガー、事後評価 |
+| アーカイブ | 日付 × エージェントの提出状況とレジーム判断 |
+| ペルソナ別の振り返り | リスク資産比率の推移チャート、過去の全提案と 1週〜1年後の成績 |
+| 成績 | エージェント別・ペルソナ別の平均リターン、ベンチマーク超過、勝率、最悪値 |
+| マーケット | KPI、相対パフォーマンス、銘柄詳細 (終値・移動平均・DD・ボラ・RSI)、市場の広がり、マクロ指標、相関の推移と相関行列、銘柄一覧、ニュース。表示期間フィルタで時系列の変化を確認 |
+| SQL分析 | ブラウザ内 DuckDB-WASM で全テーブル (Parquet) を自由に SQL 分析。サンプルクエリ、結果のグラフ化、CSV ダウンロード |
+
+## セットアップ (Arm64 Linux)
+
+```bash
+# Rust (rustup) と C++ コンパイラが必要 (DuckDB をソースからビルドするため初回は 10 分程度)
+sudo apt-get install -y build-essential
+cargo build --release
+./target/release/invest init
+./target/release/invest collect        # 初回は約5年分を取得
+./target/release/invest build-site
+./target/release/invest serve          # http://127.0.0.1:8080/
+```
+
+ネットワークに出られない環境での動作確認には、`invest demo-data` で疑似データ (source='demo') を生成できます。
+実データと混ざらないよう `--db /tmp/demo.duckdb` のように別 DB を指定してください。
+
+## コマンド
+
+| コマンド | 説明 |
+|---|---|
+| `invest collect [--only prices\|macro\|news]` | 取得 → DuckDB に upsert → 指標・ブレッドス再計算。実行履歴は `batch_runs` |
+| `invest process` | 蓄積済みデータから指標を再計算 |
+| `invest brief --agent <ID> [--date D] [--out DIR]` | エージェント用ブリーフ (`brief.md` / `brief.json` / `proposal.template.json`) |
+| `invest validate <file>` | 提案 JSON の検証 (スキーマ・銘柄・合計ウェイト・ペルソナ別上限) |
+| `invest submit --agent <ID> --file <file> [--force]` | 検証して `proposals/<日付>/<ID>.json` に保存 (既存は上書きしない) |
+| `invest evaluate` | 提案を DuckDB に取り込み、事後評価を更新 |
+| `invest build-site [--out DIR]` | 取り込み・評価・Parquet/JSON 出力・HTML 生成 |
+| `invest daily` | `collect` + `build-site` |
+| `invest serve [--addr 0.0.0.0:8080]` | 生成済みサイトの配信 (読み取り専用) |
+| `invest query "<SQL>"` | DuckDB に SQL を実行 (JSON Lines 出力) |
+
+## エージェントによる独立分析
+
+スキル本体は `skills/market-strategist/SKILL.md` で、各ツールが見つけられる場所にシンボリックリンクしています。
+
+| ツール | 読み込まれる場所 | エージェントID |
+|---|---|---|
+| Claude Code | `.claude/skills/market-strategist` (+ `CLAUDE.md`, `.claude/settings.json` で読み取り禁止ルール) | `claude-code` |
+| Codex | `.agents/skills/`, `.codex/skills/` (+ `AGENTS.md`) | `codex` |
+| Antigravity | `.agent/skills/` (+ `.agent/rules/independence.md`, `GEMINI.md`, `AGENTS.md`) | `antigravity` |
+
+独立性の担保:
+
+1. **入力の分離** — `invest brief` は市場データ・ペルソナ・そのエージェント自身の過去提案だけを出力し、他エージェントのファイルは開きません。
+   `brief_id` は市場データ部分のハッシュで、全エージェントが同じ入力から分析したことを後から確認できます。
+2. **出力の分離** — 各エージェントは `proposals/<日付>/<自分のID>.json` にのみ提出でき、既存ファイルは上書きされません。
+3. **隔離実行** — `scripts/run-agents.sh` はリポジトリ外の一時ディレクトリにブリーフとスキルだけを置き、
+   その中で `claude -p` / `codex exec --sandbox workspace-write` をヘッドレス実行してからランナーが提出します。
+   Antigravity は IDE のため、用意した隔離フォルダを開いて実行します。
+4. **ルール** — スキル・AGENTS.md・Antigravity ルール・Claude Code の deny 設定で `proposals/` などの参照を禁止しています。
+
+対話的に使う場合は、各ツールでリポジトリを開いて「market-strategist スキルで今日の提案を作って」と依頼します。
+
+## 定期実行
+
+```bash
+sudo cp deploy/systemd/invest-daily.* /etc/systemd/system/   # WorkingDirectory/User を環境に合わせて編集
+sudo systemctl enable --now invest-daily.timer
+```
+
+`scripts/daily-batch.sh` は `INVEST_RUN_AGENTS=1` でエージェント実行も行い、`INVEST_PUBLISH_DIR` 指定時は生成サイトを rsync します。
+`public/` はそのまま任意の静的ホスティング (nginx, GitHub Pages, S3 等) に配置できます。SQL 画面は DuckDB-WASM を jsDelivr から読み込みます。
+
+## データ
+
+- DuckDB: `data/market.duckdb` (git 管理外。サーバー上で蓄積)。スキーマは `src/db.rs`
+- 提案: `proposals/<日付>/<agent>.json` (git 管理。サイトと評価の元データ)
+- 設定: `config/settings.toml` (パス・エージェント・評価期間)、`config/universe.toml` (銘柄)、`config/sources.toml` (FRED・RSS)、`config/personas.toml` (ペルソナ)
+
+データ取得元: Yahoo Finance chart API (日足)、FRED (APIキー不要の CSV)、各社 RSS (見出し・リンクのみ保存)。各サービスの利用規約の範囲で利用してください。
+
+> 本システムの出力は架空のペルソナを対象とした研究・教育目的の分析例であり、投資助言ではありません。

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ date }} の提案 | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">{% if is_index %}最新の提案{% else %}提案アーカイブ{% endif %}</p>
+    <h1>{{ date }} 時点の投資戦略提案</h1>
+  </div>
+  <div class="pager">
+    {% if prev %}<a href="{{ root }}dates/{{ prev }}.html">← {{ prev }}</a>{% endif %}
+    {% if next %}<a href="{{ root }}dates/{{ next }}.html">{{ next }} →</a>{% endif %}
+  </div>
+</div>
+
+<section>
+  <h2>市場見通し（エージェント別・独立分析）</h2>
+  <div class="grid cols-{{ agents|length }}">
+  {% for v in views %}
+    <article class="card">
+      <header class="card-head"><h3>{{ v.agent }}</h3>{% if v.present %}{{ m.regime(v.regime) }}{% endif %}</header>
+      {% if v.present %}
+        <p>{{ v.summary }}</p>
+        {% if v.key_drivers %}<h4>主な材料</h4><ul>{% for d in v.key_drivers %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+        {% if v.risks %}<h4>リスク</h4><ul>{% for d in v.risks %}<li>{{ d }}</li>{% endfor %}</ul>{% endif %}
+        <p><a href="{{ root }}dates/{{ date }}/{{ v.agent }}.html">提案の全文 →</a></p>
+      {% else %}<p class="muted">この日の提案はありません</p>{% endif %}
+    </article>
+  {% endfor %}
+  </div>
+</section>
+
+<section>
+  <h2>ペルソナ別の提案比較</h2>
+  {{ m.legend(asset_classes) }}
+  {% for row in personas %}
+  <article class="persona-block">
+    <header class="persona-head">
+      <h3><a href="{{ root }}personas/{{ row.persona.id }}.html">{{ row.persona.name }}</a></h3>
+      <span class="muted">{{ row.persona.age }}歳 ・ リスク許容度 {{ row.persona.risk_tolerance }}/5 ・ 投資期間 {{ row.persona.horizon_years }}年 ・ 資産 {{ row.persona.investable_assets_jpy|man }}</span>
+    </header>
+    <div class="grid cols-{{ agents|length }}">
+      {% for c in row.cells %}
+      <div class="cell">
+        <div class="cell-head"><strong>{{ c.agent }}</strong>{% if c.present %} {{ m.stance(c.stance) }} <span class="muted small">確信度 {{ c.confidence|pct }} ・ {{ c.horizon }}</span>{% endif %}</div>
+        {% if c.present %}
+          {{ m.alloc_bar(c.segments) }}
+          <p class="small">{{ c.summary }}</p>
+          <details><summary>内訳とアクション</summary>
+            {{ m.alloc_table(c.segments) }}
+            {% if c.actions %}<ul class="small">{% for a in c.actions %}<li>{{ a }}</li>{% endfor %}</ul>{% endif %}
+          </details>
+          {{ m.evals(c.evals) }}
+        {% else %}<p class="muted">未提出</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if row.consensus %}
+    <details class="consensus"><summary>エージェント間の合意度（資産クラス別ウェイト）</summary>
+      <table><thead><tr><th>資産クラス</th><th class="num">平均</th><th class="num">最小</th><th class="num">最大</th><th class="num">乖離</th></tr></thead>
+      <tbody>{% for c in row.consensus %}<tr><td><span class="key c-{{ c.class }}"></span>{{ c.label }}</td><td class="num">{{ c.avg|pct }}</td><td class="num">{{ c.min|pct }}</td><td class="num">{{ c.max|pct }}</td><td class="num">{{ c.spread|pct }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

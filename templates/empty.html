@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>まだ提案がありません</h1>
+<p>データ収集後、各エージェント ({{ agents|join(", ") }}) のスキルを実行して提案を作成してください。</p>
+<p><a href="{{ root }}market.html">マーケットのダッシュボード</a> と <a href="{{ root }}sql.html">SQL分析</a> は利用できます。</p></div></div>
+{% endblock %}

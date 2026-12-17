@@ -1,0 +1,63 @@
+# マクロ経済指標 (FRED: APIキー不要の CSV エンドポイントを利用)
+[[fred]]
+id = "DGS10"
+name = "米10年国債利回り"
+unit = "%"
+[[fred]]
+id = "DGS2"
+name = "米2年国債利回り"
+unit = "%"
+[[fred]]
+id = "T10Y2Y"
+name = "米10年-2年スプレッド"
+unit = "%pt"
+[[fred]]
+id = "FEDFUNDS"
+name = "FF金利 (月次)"
+unit = "%"
+[[fred]]
+id = "CPIAUCSL"
+name = "米CPI (月次, 指数)"
+unit = "index"
+[[fred]]
+id = "UNRATE"
+name = "米失業率 (月次)"
+unit = "%"
+[[fred]]
+id = "VIXCLS"
+name = "VIX (FRED)"
+unit = "pt"
+[[fred]]
+id = "BAMLH0A0HYM2"
+name = "米ハイイールド・スプレッド"
+unit = "%pt"
+[[fred]]
+id = "IRLTLT01JPM156N"
+name = "日本10年国債利回り (月次)"
+unit = "%"
+[[fred]]
+id = "DTWEXBGS"
+name = "ドル指数 (広義, 名目)"
+unit = "index"
+
+# ニュース見出し (RSS/Atom)。本文は保存せず、見出し・リンク・日時のみ保存する
+[[news]]
+id = "yahoo-jp-business"
+name = "Yahoo!ニュース 経済"
+url = "https://news.yahoo.co.jp/rss/topics/business.xml"
+[[news]]
+id = "boj"
+name = "日本銀行 新着情報"
+url = "https://www.boj.or.jp/rss/whatsnew.xml"
+[[news]]
+id = "marketwatch"
+name = "MarketWatch Top Stories"
+url = "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+[[news]]
+id = "bbc-business"
+name = "BBC Business"
+url = "https://feeds.bbci.co.uk/news/business/rss.xml"
+[[news]]
+id = "nyt-business"
+name = "New York Times Business"
+url = "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml"

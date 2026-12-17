@@ -1,0 +1,11 @@
+[Unit]
+Description=Run invest daily batch after US market close (JST 07:30) and after Tokyo close (JST 16:30)
+
+[Timer]
+OnCalendar=Tue..Sat 07:30 Asia/Tokyo
+OnCalendar=Mon..Fri 16:30 Asia/Tokyo
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}SQL分析 | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">SQL分析</p><h1>収集データを SQL で分析</h1>
+<p class="muted">ブラウザ内の DuckDB (WebAssembly) が Parquet ファイルを読み込みます。データはサーバーに送信されません。</p></div></div>
+
+<div class="sql-layout">
+  <aside class="card schema">
+    <h3>テーブル</h3>
+    {% for t in tables %}
+    <details>
+      <summary><code>{{ t.table }}</code> <span class="muted small">{{ t.rows }}行</span></summary>
+      <p class="small muted">{{ t.description }}</p>
+      <ul class="cols">{% for c in t.columns %}<li><code>{{ c.name }}</code> <span class="muted">{{ c.type }}</span></li>{% endfor %}</ul>
+    </details>
+    {% endfor %}
+    <h3>サンプル</h3>
+    <ul class="samples" id="samples"></ul>
+  </aside>
+  <div>
+    <div class="card">
+      <textarea id="sql" spellcheck="false" aria-label="SQL">SELECT symbol, date, close, ret_21d, vol_21d, rsi_14
+FROM indicators_daily
+WHERE date = (SELECT max(date) FROM indicators_daily)
+ORDER BY ret_21d DESC;</textarea>
+      <div class="toolbar">
+        <button type="button" id="run" class="primary" disabled>実行 (Ctrl+Enter)</button>
+        <button type="button" id="csv" disabled>CSVダウンロード</button>
+        <span id="status" class="muted small">DuckDB を読み込み中…</span>
+      </div>
+    </div>
+    <div class="card" id="result-chart-card" hidden>
+      <header class="card-head"><h3>グラフ</h3>
+        <span class="small">X <select id="chart-x"></select> Y <select id="chart-y" multiple size="1"></select></span></header>
+      <div id="result-chart" class="chart"></div>
+    </div>
+    <div class="card"><div class="table-scroll"><table id="result"></table></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ root }}assets/sql.js"></script>{% endblock %}

@@ -1,0 +1,5 @@
+/target
+/data/*.duckdb
+/data/*.duckdb.wal
+/work/
+/public/

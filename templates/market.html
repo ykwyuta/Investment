@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}マーケット | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">マーケット</p><h1>市場統計ダッシュボード</h1>
+<p class="muted" id="asof"></p></div></div>
+
+<div class="filters" role="group" aria-label="表示期間">
+  <span class="muted small">表示期間</span>
+  <button type="button" data-range="63">3ヶ月</button>
+  <button type="button" data-range="126">6ヶ月</button>
+  <button type="button" data-range="252" class="active">1年</button>
+  <button type="button" data-range="756">3年</button>
+  <button type="button" data-range="0">全期間</button>
+</div>
+
+<section class="tiles" id="tiles"></section>
+
+<section class="card">
+  <header class="card-head"><h2>相対パフォーマンス</h2><span class="muted small">期間の初日 = 100（現地通貨建て）</span></header>
+  <div class="picker" id="perf-picker"></div>
+  <div id="perf-chart" class="chart"></div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>銘柄の詳細</h2><select id="detail-symbol" aria-label="銘柄"></select></header>
+  <div id="detail-price" class="chart"></div>
+  <div class="grid cols-3">
+    <div><h4>ドローダウン（過去1年高値比）</h4><div id="detail-dd" class="chart small-chart"></div></div>
+    <div><h4>ボラティリティ（21日, 年率）</h4><div id="detail-vol" class="chart small-chart"></div></div>
+    <div><h4>RSI（14日）</h4><div id="detail-rsi" class="chart small-chart"></div></div>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>市場の広がり</h2><span class="muted small">投資対象銘柄のうち移動平均線を上回る割合</span></header>
+  <div id="breadth-chart" class="chart"></div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>マクロ指標</h2><select id="macro-select" aria-label="マクロ指標"></select></header>
+  <div id="macro-chart" class="chart"></div>
+</section>
+
+<section class="grid cols-2">
+  <article class="card">
+    <header class="card-head"><h2>相関の推移</h2><span class="muted small">63営業日の日次リターン相関（月末）</span></header>
+    <div id="corr-history" class="chart"></div>
+  </article>
+  <article class="card">
+    <header class="card-head"><h2>最新の相関行列</h2><span class="muted small" id="corr-note"></span></header>
+    <div id="corr-matrix" class="heatmap-wrap"></div>
+  </article>
+</section>
+
+<section class="card">
+  <h2>銘柄一覧</h2>
+  <div class="table-scroll"><table id="snapshot-table"></table></div>
+</section>
+
+<section class="card">
+  <h2>直近のニュース見出し</h2>
+  <ul id="headlines" class="headlines"></ul>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/market.js"></script>{% endblock %}

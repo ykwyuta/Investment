@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ p.as_of }} {{ p.agent }} | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a href="{{ root }}dates/{{ p.as_of }}.html">{{ p.as_of }}</a> の提案全文</p>
+    <h1>{{ p.agent }} {{ m.regime(p.market_view.regime) }}</h1>
+    <p class="muted small">model: {{ p.model or "不明" }} ・ brief_id: <code>{{ p.brief_id }}</code> ・ 生成: {{ p.generated_at }}</p>
+  </div>
+</div>
+<section class="card">
+  <h2>市場見通し</h2>
+  <p>{{ p.market_view.summary }}</p>
+  <div class="grid cols-2">
+    <div><h4>主な材料</h4><ul>{% for d in p.market_view.key_drivers %}<li>{{ d }}</li>{% endfor %}</ul></div>
+    <div><h4>リスク</h4><ul>{% for d in p.market_view.risks %}<li>{{ d }}</li>{% endfor %}</ul></div>
+  </div>
+  {% if p.market_view.evidence %}
+  <h4>根拠データ</h4>
+  <table><thead><tr><th>指標</th><th>値</th><th>解釈</th></tr></thead><tbody>
+  {% for e in p.market_view.evidence %}<tr><td>{{ e.metric }}</td><td class="num">{{ e.value }}</td><td>{{ e.interpretation }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% if p.self_review %}<h4>過去提案の自己レビュー</h4><div class="prose">{{ self_review_html|safe }}</div>{% endif %}
+</section>
+{{ m.legend(asset_classes) }}
+{% for pp in personas %}
+<section class="card" id="{{ pp.id }}">
+  <header class="card-head"><h2><a href="{{ root }}personas/{{ pp.id }}.html">{{ pp.name }}</a></h2>{{ m.stance(pp.stance) }}</header>
+  <p class="muted small">確信度 {{ pp.confidence|pct }} ・ 想定期間 {{ pp.horizon }}</p>
+  <p><strong>{{ pp.summary }}</strong></p>
+  {{ m.alloc_bar(pp.segments) }}
+  {{ m.alloc_table(pp.segments, true) }}
+  {% if pp.actions %}<h4>アクション</h4><ol>{% for a in pp.actions %}<li>{{ a }}</li>{% endfor %}</ol>{% endif %}
+  <div class="prose">{{ pp.rationale_html|safe }}</div>
+  <div class="grid cols-2">
+    {% if pp.risks %}<div><h4>リスク</h4><ul>{% for a in pp.risks %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if pp.review_triggers %}<div><h4>見直しのトリガー</h4><ul>{% for a in pp.review_triggers %}<li>{{ a }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  <h4>事後評価（円建て）</h4>
+  {{ m.evals(pp.evals) }}
+</section>
+{% endfor %}
+{% endblock %}

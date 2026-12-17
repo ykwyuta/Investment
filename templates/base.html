@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}投資戦略ラボ{% endblock %}</title>
+<link rel="stylesheet" href="{{ root }}assets/style.css">
+<script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="{{ root }}index.html">投資戦略ラボ</a>
+  <nav>
+    <a href="{{ root }}index.html">最新の提案</a>
+    <a href="{{ root }}archive.html">アーカイブ</a>
+    <a href="{{ root }}personas/index.html">ペルソナ別の振り返り</a>
+    <a href="{{ root }}scoreboard.html">成績</a>
+    <a href="{{ root }}market.html">マーケット</a>
+    <a href="{{ root }}sql.html">SQL分析</a>
+  </nav>
+  <button class="theme-toggle" type="button" id="theme-toggle" aria-label="表示テーマを切り替え">◐</button>
+</header>
+<main class="viz-root">
+{% block content %}{% endblock %}
+</main>
+<footer class="site-footer">
+  生成: {{ built_at }} ・ 本サイトの内容はAIエージェントによる架空ペルソナ向けの分析例であり、投資助言ではありません。
+</footer>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<script src="{{ root }}assets/charts.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

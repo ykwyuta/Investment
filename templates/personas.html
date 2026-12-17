@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}ペルソナ | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">ペルソナ</p><h1>提案対象のペルソナ</h1></div></div>
+<div class="grid cols-3">
+{% for p in personas %}
+  <article class="card">
+    <h3><a href="{{ root }}personas/{{ p.id }}.html">{{ p.name }}</a></h3>
+    <p class="muted small">{{ p.age }}歳 ・ {{ p.occupation }}</p>
+    <dl class="kv">
+      <dt>運用資産</dt><dd>{{ p.investable_assets_jpy|man }}</dd>
+      <dt>毎月</dt><dd>{{ p.monthly_contribution_jpy|man }}</dd>
+      <dt>リスク許容度</dt><dd>{{ p.risk_tolerance }}/5</dd>
+      <dt>投資期間</dt><dd>{{ p.horizon_years }}年</dd>
+    </dl>
+    <ul class="small">{% for g in p.goals %}<li>{{ g }}</li>{% endfor %}</ul>
+  </article>
+{% endfor %}
+</div>
+{% endblock %}

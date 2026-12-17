@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}アーカイブ | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">アーカイブ</p><h1>提案の履歴</h1></div></div>
+<table>
+  <thead><tr><th>日付</th>{% for a in agents %}<th>{{ a }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td><a href="{{ root }}dates/{{ r.date }}.html">{{ r.date }}</a></td>
+    {% for c in r.cells %}<td>{% if c.present %}<a href="{{ root }}dates/{{ r.date }}/{{ c.agent }}.html">{{ m.regime(c.regime) }}</a>{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}
+  </tr>
+  {% else %}<tr><td colspan="{{ agents|length + 1 }}" class="muted">まだ提案がありません</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

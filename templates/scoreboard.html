@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}成績 | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="eyebrow">振り返り</p><h1>提案の事後評価</h1>
+<p class="muted">提案日の終値で提案どおりに保有した場合の円建てリターンを、ペルソナごとのベンチマークと比較します（取引コスト・税金は考慮しません）。</p></div></div>
+{% macro table(rows, keyname) %}
+<table>
+  <thead><tr><th>{{ keyname }}</th><th>期間</th><th class="num">件数</th><th class="num">平均リターン</th><th class="num">平均超過リターン</th><th class="num">基準超過の割合</th><th class="num">最悪リターン</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><td>{{ r.key }}</td><td>{{ r.horizon|horizon_label }}</td><td class="num">{{ r.n }}</td>
+    <td class="num {{ 'pos' if r.avg_ret >= 0 else 'neg' }}">{{ r.avg_ret|spct }}</td>
+    <td class="num {{ 'pos' if (r.avg_excess or 0) >= 0 else 'neg' }}">{{ r.avg_excess|spct }}</td>
+    <td class="num">{{ r.hit_rate|pct }}</td><td class="num">{{ r.worst|spct }}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">評価期間を経過した提案はまだありません</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+<section><h2>エージェント別</h2>{{ table(by_agent, "エージェント") }}</section>
+<section><h2>ペルソナ × エージェント別</h2>{{ table(by_persona, "ペルソナ / エージェント") }}</section>
+{% endblock %}
