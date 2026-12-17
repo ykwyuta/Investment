@@ -217,7 +217,7 @@
     const ul = document.getElementById('headlines');
     ul.replaceChildren();
     if (!summary.headlines.length) ul.appendChild(h('li', 'muted', '見出しはありません'));
-    summary.headlines.forEach((n) => {
+    summary.headlines.slice(0, 30).forEach((n) => {
       const li = h('li');
       li.appendChild(h('span', 'muted small', n.published_at + ' ・ ' + n.source + ' ・ '));
       const a = h('a', null, n.title);

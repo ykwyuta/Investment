@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use duckdb::{params, Connection};
 use std::collections::HashMap;
 
-/// 銘柄ごとの (日付昇順) 調整後終値
+/// 銘柄ごとの (日付昇順) 調整後終値。異常値除去・分割調整済みの indicators_daily.close を使う
 pub struct PriceBook {
     series: HashMap<String, Vec<(NaiveDate, f64)>>,
     pub currency: HashMap<String, String>,
@@ -18,7 +18,7 @@ pub const FX_SYMBOL: &str = "USDJPY=X";
 impl PriceBook {
     pub fn load(cfg: &Config, conn: &Connection) -> Result<Self> {
         let mut series: HashMap<String, Vec<(NaiveDate, f64)>> = HashMap::new();
-        let mut st = conn.prepare("SELECT symbol, date, adj_close FROM prices_daily WHERE adj_close > 0 ORDER BY symbol, date")?;
+        let mut st = conn.prepare("SELECT symbol, date, close FROM indicators_daily WHERE close > 0 ORDER BY symbol, date")?;
         let mut rows = st.query([])?;
         while let Some(r) = rows.next()? {
             series.entry(r.get(0)?).or_default().push((r.get(1)?, r.get(2)?));

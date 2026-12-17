@@ -103,6 +103,13 @@ sudo systemctl enable --now invest-daily.timer
 - 提案: `proposals/<日付>/<agent>.json` (git 管理。サイトと評価の元データ)
 - 設定: `config/settings.toml` (パス・エージェント・評価期間)、`config/universe.toml` (銘柄)、`config/sources.toml` (FRED・RSS)、`config/personas.toml` (ペルソナ)
 
+データ品質: Yahoo Finance の国内ETFには、未調整の株式分割 (例: 2559.T の 10:1 分割) や桁違いの一時的な異常値が含まれることがあります。
+加工処理 (`invest process`) で、3日以内に元の水準へ戻る桁違いの値は除去し、戻らない整数比の水準変化は分割として過去の価格を調整します。
+補正内容は `data_quality_events` テーブルに記録され、`indicators_daily.close` (と事後評価) は補正後の値を使います。生データは `prices_daily` にそのまま残ります。
+
+FRED: APIキー不要の CSV エンドポイントは混雑時に応答しないことがあります。2系列連続で失敗すると残りはスキップし、バッチが長時間止まらないようにしています。
+安定運用には無料の API キーを取得し、環境変数 `FRED_API_KEY` を設定してください (設定時は公式 API を使用。キーはログに出力しません)。
+
 データ取得元: Yahoo Finance chart API (日足)、FRED (APIキー不要の CSV)、各社 RSS (見出し・リンクのみ保存)。各サービスの利用規約の範囲で利用してください。
 
 > 本システムの出力は架空のペルソナを対象とした研究・教育目的の分析例であり、投資助言ではありません。

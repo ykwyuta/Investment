@@ -81,6 +81,14 @@ CREATE TABLE IF NOT EXISTS market_breadth (
     avg_vol_21d      DOUBLE
 );
 
+CREATE TABLE IF NOT EXISTS data_quality_events (
+    symbol  VARCHAR NOT NULL,
+    date    DATE NOT NULL,
+    kind    VARCHAR NOT NULL,
+    detail  DOUBLE,
+    PRIMARY KEY (symbol, date, kind)
+);
+
 CREATE TABLE IF NOT EXISTS batch_runs (
     run_id      VARCHAR PRIMARY KEY,
     started_at  TIMESTAMP,
@@ -147,6 +155,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+#[cfg(test)]
 pub fn open_in_memory() -> Result<Connection> {
     let conn = Connection::open_in_memory()?;
     conn.execute_batch(SCHEMA)?;

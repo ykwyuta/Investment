@@ -185,13 +185,25 @@ pub fn hex(bytes: &[u8]) -> String {
 pub fn process(cfg: &Config, conn: &Connection) -> Result<()> {
     let mut stmt = conn.prepare("SELECT date, adj_close FROM prices_daily WHERE symbol = ? AND adj_close > 0 ORDER BY date")?;
     let mut all: BTreeMap<String, Vec<indicators::IndicatorRow>> = BTreeMap::new();
+    let mut anomalies = vec![];
     for inst in cfg.fetchable_instruments() {
-        let series: Vec<(NaiveDate, f64)> = stmt
+        let raw: Vec<(NaiveDate, f64)> = stmt
             .query_map(params![inst.symbol], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
+        // 異常値除去・分割調整を行った系列から指標を計算する
+        let (series, found) = indicators::clean(&raw);
+        anomalies.extend(found.into_iter().map(|a| (inst.symbol.clone(), a)));
         all.insert(inst.symbol.clone(), indicators::compute(&series));
     }
     let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM data_quality_events", [])?;
+    for (sym, a) in &anomalies {
+        let (date, kind, detail) = match a {
+            indicators::Anomaly::Spike { date, price } => (date, "spike_removed", price),
+            indicators::Anomaly::Split { date, factor } => (date, "split_adjusted", factor),
+        };
+        tx.execute("INSERT OR REPLACE INTO data_quality_events VALUES (?, ?, ?, ?)", params![sym, date, kind, detail])?;
+    }
     tx.execute("DELETE FROM indicators_daily", [])?;
     {
         let mut app = tx.appender("indicators_daily")?;
@@ -244,6 +256,11 @@ pub fn process(cfg: &Config, conn: &Connection) -> Result<()> {
         app.flush()?;
     }
     tx.commit()?;
-    eprintln!("[process] indicators for {} instruments, breadth for {} dates", all.len(), by_date.len());
+    eprintln!(
+        "[process] indicators for {} instruments, breadth for {} dates, {} data-quality corrections",
+        all.len(),
+        by_date.len(),
+        anomalies.len()
+    );
     Ok(())
 }

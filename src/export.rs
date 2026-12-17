@@ -12,7 +12,8 @@ use std::path::Path;
 pub const TABLES: &[(&str, &str)] = &[
     ("instruments", "銘柄マスタ (投資対象フラグ・資産クラス)"),
     ("prices_daily", "日足価格 (Yahoo Finance)"),
-    ("indicators_daily", "加工済みテクニカル指標 (リターン・移動平均・ボラティリティ・RSI・ドローダウン)"),
+    ("indicators_daily", "加工済みテクニカル指標。close は異常値除去・分割調整済みの調整後終値"),
+    ("data_quality_events", "データ品質の補正履歴 (異常値除去・分割調整)"),
     ("market_breadth", "市場の広がり (投資対象のうち移動平均を上回る割合など)"),
     ("macro_series", "マクロ指標マスタ"),
     ("macro_observations", "マクロ指標の観測値 (FRED)"),
