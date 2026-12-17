@@ -3,6 +3,7 @@ name = "invest"
 version = "0.1.0"
 edition = "2021"
 description = "Market data batch, persona strategy proposals, DuckDB analytics and static site generator"
+build = "build.rs"
 license = "MIT"
 
 [[bin]]
@@ -11,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
+jsonwebtoken = { version = "12", default-features = false, features = ["rust_crypto", "use_pem"] }
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 csv = "1"

@@ -10,6 +10,46 @@ pub struct Settings {
     pub collect: CollectSettings,
     pub agents: Agents,
     pub evaluation: Evaluation,
+    #[serde(default)]
+    pub deploy: DeploySettings,
+}
+
+/// プル型デプロイと GitHub 経由のデータ同期の設定
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct DeploySettings {
+    /// owner/name
+    pub github_repo: String,
+    /// デプロイ対象ブランチ
+    pub branch: String,
+    /// バイナリに影響するパス。これらを最後に変更したコミットの SHA がリリースのタグになる
+    pub code_paths: Vec<String>,
+    pub release_tag_prefix: String,
+    /// サーバーが取得するアセット名
+    pub asset: String,
+    pub keep_releases: usize,
+    /// サーバーがブリーフを公開するブランチ
+    pub data_branch: String,
+    /// エージェントが提案を push するブランチの接頭辞 (proposals/<agent>)
+    pub proposals_branch_prefix: String,
+    /// data_branch に残すブリーフの日数 (履歴は git に残る)
+    pub keep_brief_days: usize,
+}
+
+impl Default for DeploySettings {
+    fn default() -> Self {
+        DeploySettings {
+            github_repo: String::new(),
+            branch: "main".into(),
+            code_paths: ["src", "templates", "assets", "build.rs", "Cargo.toml", "Cargo.lock"].map(String::from).to_vec(),
+            release_tag_prefix: "build-".into(),
+            asset: "invest-aarch64-unknown-linux-gnu".into(),
+            keep_releases: 5,
+            data_branch: "market-data".into(),
+            proposals_branch_prefix: "proposals/".into(),
+            keep_brief_days: 30,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

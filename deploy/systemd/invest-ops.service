@@ -1,0 +1,16 @@
+[Unit]
+Description=invest pull-based CD tick (deploy new release, sync proposals, rebuild site)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=invest
+Group=invest
+WorkingDirectory=/opt/invest/repo
+EnvironmentFile=/etc/invest/invest.env
+EnvironmentFile=/etc/invest/github.env
+# bin/invest はデプロイのたびに差し替わるシンボリックリンク
+ExecStart=/opt/invest/bin/invest --root /opt/invest/repo ops-tick
+TimeoutStartSec=30min
+Nice=5

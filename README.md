@@ -61,8 +61,11 @@ cargo build --release
 | `invest submit --agent <ID> --file <file> [--force]` | 検証して `proposals/<日付>/<ID>.json` に保存 (既存は上書きしない) |
 | `invest evaluate` | 提案を DuckDB に取り込み、事後評価を更新 |
 | `invest build-site [--out DIR]` | 取り込み・評価・Parquet/JSON 出力・HTML 生成 |
-| `invest daily` | `collect` + `build-site` |
-| `invest serve [--addr 0.0.0.0:8080]` | 生成済みサイトの配信 (読み取り専用) |
+| `invest daily [--publish-briefs]` | `collect` (+ ブリーフを `market-data` ブランチへ公開) + `build-site` |
+| `invest serve [--addr 127.0.0.1:8080]` | 生成済みサイトと稼働状況 API の配信 (Cloudflare Access の JWT を検証) |
+| `invest ops-tick` / `invest deploy check\|rollback\|unpin` | プル型デプロイ・提案同期 ([docs/operations.md](docs/operations.md)) |
+| `invest sync` / `invest publish-briefs` | `proposals/<agent>` ブランチの取り込み / ブリーフ公開 |
+| `invest status` | 稼働状況 JSON の表示 |
 | `invest query "<SQL>"` | DuckDB に SQL を実行 (JSON Lines 出力) |
 
 ## エージェントによる独立分析
@@ -79,7 +82,9 @@ cargo build --release
 
 1. **入力の分離** — `invest brief` は市場データ・ペルソナ・そのエージェント自身の過去提案だけを出力し、他エージェントのファイルは開きません。
    `brief_id` は市場データ部分のハッシュで、全エージェントが同じ入力から分析したことを後から確認できます。
-2. **出力の分離** — 各エージェントは `proposals/<日付>/<自分のID>.json` にのみ提出でき、既存ファイルは上書きされません。
+2. **出力の分離** — 各エージェントは自分専用ブランチ `proposals/<自分のID>` の `proposals/<日付>/<自分のID>.json` にのみ提出します
+   (`scripts/agent-session.sh submit`)。サーバーはパス・ID・日付・スキーマを検証して取り込み、他エージェント名のファイルは拒否します。
+   ブリーフはサーバーが `market-data` ブランチに公開し、`scripts/agent-session.sh start <ID>` が自分の分だけを取り出します。
 3. **隔離実行** — `scripts/run-agents.sh` はリポジトリ外の一時ディレクトリにブリーフとスキルだけを置き、
    その中で `claude -p` / `codex exec --sandbox workspace-write` をヘッドレス実行してからランナーが提出します。
    Antigravity は IDE のため、用意した隔離フォルダを開いて実行します。
@@ -87,15 +92,17 @@ cargo build --release
 
 対話的に使う場合は、各ツールでリポジトリを開いて「market-strategist スキルで今日の提案を作って」と依頼します。
 
-## 定期実行
+## 運用 (サーバー・認証・CI/CD)
 
-```bash
-sudo cp deploy/systemd/invest-daily.* /etc/systemd/system/   # WorkingDirectory/User を環境に合わせて編集
-sudo systemctl enable --now invest-daily.timer
-```
+本番は「インバウンドを閉じた Arm64 Linux + Cloudflare Tunnel/Access (Google 認証) + GitHub からのプル型デプロイ」で運用します。
+設計と手順は [docs/operations.md](docs/operations.md) を参照してください。
 
-`scripts/daily-batch.sh` は `INVEST_RUN_AGENTS=1` でエージェント実行も行い、`INVEST_PUBLISH_DIR` 指定時は生成サイトを rsync します。
-`public/` はそのまま任意の静的ホスティング (nginx, GitHub Pages, S3 等) に配置できます。SQL 画面は DuckDB-WASM を jsDelivr から読み込みます。
+- `invest-ops.timer` (5分ごと): GitHub の Release `build-<code_sha>` を取得・検証してバイナリを切替、各エージェントの `proposals/<agent>` ブランチを取り込み、サイト再生成
+- `invest-daily.timer`: データ収集 → ブリーフを `market-data` ブランチへ公開 → サイト生成
+- `invest-serve.service`: 127.0.0.1:8080 で配信し、Cloudflare Access の JWT を検証。稼働状況は `/status.html`
+
+`public/` は単体の静的サイトとしても任意のホスティングに配置できます (`scripts/daily-batch.sh` の `INVEST_PUBLISH_DIR`)。
+SQL 画面は DuckDB-WASM を jsDelivr から読み込みます。
 
 ## データ
 

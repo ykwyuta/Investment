@@ -1,25 +1,22 @@
 name: ci
+# main 以外 (作業ブランチ・PR) のテスト。main は release.yml がテストとビルドを行う。
+# market-data / proposals/* はデータ専用ブランチのため対象外。
 on:
-  push:
   pull_request:
+  push:
+    branches-ignore: [main, market-data, "proposals/**"]
 
 jobs:
   test-arm64:
-    # 本番環境と同じ Arm64 Linux でビルド・テストする
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --release
+      - run: cargo test --release --locked
       - name: smoke test with demo data
         run: |
           ./target/release/invest --db /tmp/demo.duckdb demo-data --days 400
           ./target/release/invest --db /tmp/demo.duckdb brief --agent codex --out /tmp/brief
           ./target/release/invest --db /tmp/demo.duckdb build-site --out /tmp/site
-          test -f /tmp/site/index.html && test -f /tmp/site/data/parquet/prices_daily.parquet
-      - run: cargo build --release
-      - uses: actions/upload-artifact@v4
-        with:
-          name: invest-aarch64-linux
-          path: target/release/invest
+          test -f /tmp/site/index.html && test -f /tmp/site/data/parquet/prices_daily.parquet && test -f /tmp/site/status.html

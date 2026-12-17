@@ -39,7 +39,8 @@ prepare() {
 submit() {
   local agent=$1 dir=$2
   if [[ -f "$dir/proposal.json" ]]; then
-    "$BIN" --root "$REPO" submit --agent "$agent" --file "$dir/proposal.json" ${INVEST_FORCE:+--force}
+    # GitHub の proposals/<agent> ブランチへ push する (サーバー上でも main のチェックアウトは変更しない)
+    INVEST_BIN="$BIN" "$REPO/scripts/agent-session.sh" submit "$agent" "$dir/proposal.json" ${INVEST_FORCE:+--force}
   else
     echo "[$agent] proposal.json was not produced" >&2
     return 1
@@ -68,7 +69,7 @@ for agent in "${AGENTS[@]}"; do
       dir=$(prepare "$agent")
       echo "[antigravity] Antigravity でフォルダ $dir を開き、次の指示を与えてください:"
       prompt "$agent" | sed 's/^/    /'
-      echo "    完了後: $BIN --root $REPO submit --agent antigravity --file $dir/proposal.json"
+      echo "    完了後: INVEST_BIN=$BIN $REPO/scripts/agent-session.sh submit antigravity $dir/proposal.json"
       ;;
     *) echo "unknown agent $agent" >&2; status=1 ;;
   esac

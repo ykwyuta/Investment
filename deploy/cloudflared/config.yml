@@ -1,0 +1,20 @@
+# /etc/cloudflared/config.yml
+# サーバーからの outbound 接続 (443/7844) のみで公開する。インバウンドのポート開放は不要。
+#   cloudflared tunnel login
+#   cloudflared tunnel create invest
+#   cloudflared tunnel route dns invest invest.example.com
+#   sudo cloudflared service install
+tunnel: invest
+credentials-file: /etc/cloudflared/invest.json
+
+ingress:
+  - hostname: invest.example.com
+    service: http://127.0.0.1:8080
+    originRequest:
+      # Access の JWT をトンネル側でも検証する (invest serve 側でも二重に検証する)
+      access:
+        required: true
+        teamName: myteam
+        audTag:
+          - 0123456789abcdef...
+  - service: http_status:404

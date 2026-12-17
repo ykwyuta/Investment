@@ -11,9 +11,11 @@ description: 蓄積した市場データ (DuckDB) から分析ブリーフを生
 ## 0. 独立性ルール (厳守)
 
 - 読んでよいもの: 自分用ブリーフ (`brief.md`, `brief.json`, `proposal.template.json`)、このスキル、`docs/proposal-schema.md`、`config/`。
-- **読んではいけないもの**: `proposals/` 以下 (自分のファイルも含め、過去の自分の提案はブリーフの第7節に要約済み)、`public/`、`work/<他エージェント>/`、DuckDB の `proposals` / `proposal_allocations` / `proposal_evaluations` テーブル。
-- 他エージェントの出力を推測・模倣しない。git log / git diff で他の提案内容を見ない。
-- 提出は `invest submit` だけで行う。`proposals/` に直接書き込まない。
+- **読んではいけないもの**: `proposals/` 以下 (自分のファイルも含め、過去の自分の提案はブリーフの第7節に要約済み)、`public/`、`work/<他エージェント>/`、`.agent-work/<他エージェント>/`、
+  他エージェントのブランチ (`proposals/<他のID>`)、`market-data` ブランチ上の他エージェントのブリーフ、
+  DuckDB の `proposals` / `proposal_allocations` / `proposal_evaluations` テーブル。
+- 他エージェントの出力を推測・模倣しない。git log / git diff / git fetch で他の提案内容を見ない。
+- 提出は `invest submit` または `scripts/agent-session.sh submit` だけで行う。`proposals/` に直接書き込まない。
 
 ## 1. 自分のエージェントIDを決める
 
@@ -27,17 +29,25 @@ description: 蓄積した市場データ (DuckDB) から分析ブリーフを生
 
 ## 2. ブリーフを用意する
 
-- 環境変数 `INVEST_BRIEF_DIR` が設定されている、またはカレントディレクトリに `brief.md` がある場合 (隔離実行モード) は、それを使います。ブリーフ生成は不要です。
-- それ以外 (リポジトリ内で実行) の場合:
+実行場所に応じて A〜C のいずれかを使います。
+
+**A. 隔離実行モード** — 環境変数 `INVEST_BRIEF_DIR` が設定されている、またはカレントディレクトリに `brief.md` がある場合はそれを使います。
+
+**B. GitHub 経由モード (標準)** — 開発PC・クラウドなど、サーバー (DuckDB) が手元に無い場合。サーバーが毎日 `market-data` ブランチにブリーフを公開しています。
 
 ```bash
-cargo build --release   # 初回のみ。target/release/invest が無い場合
-./target/release/invest brief --agent <AGENT>          # 最新の市場データ日を基準日にする
-# 特定日: ./target/release/invest brief --agent <AGENT> --date 2026-12-15
+scripts/agent-session.sh start <AGENT>            # 最新日。特定日は start <AGENT> 2026-12-15
+# → .agent-work/<AGENT>/<日付>/ に自分のブリーフだけが取り出される
 ```
 
-出力された `work/<AGENT>/<日付>/brief.md` を**最初から最後まで**読みます。数値の詳細が必要なら `brief.json` を参照します。
-追加の市場分析が必要な場合は、市場データのテーブル (`prices_daily`, `indicators_daily`, `market_breadth`, `macro_observations`, `news`) に限り `./target/release/invest query "<SQL>"` を使って構いません。
+**C. サーバー上 (DuckDB がある環境)**
+
+```bash
+./target/release/invest brief --agent <AGENT>     # work/<AGENT>/<日付>/ に出力
+```
+
+出力された `brief.md` を**最初から最後まで**読みます。数値の詳細が必要なら `brief.json` を参照します。
+C の場合に限り、市場データのテーブル (`prices_daily`, `indicators_daily`, `market_breadth`, `macro_observations`, `news`) を `./target/release/invest query "<SQL>"` で追加分析して構いません。
 
 ## 3. 分析手順
 
@@ -73,19 +83,20 @@ cargo build --release   # 初回のみ。target/release/invest が無い場合
    - `agent` = `<AGENT>`、`model` = 自分のモデル名、`as_of` と `brief_id` はテンプレートの値をそのまま使用。
    - `regime` は `risk_on|neutral|risk_off`、`stance` は `aggressive|growth|balanced|conservative|defensive` のいずれか1つ。
    - スキーマの詳細: `docs/proposal-schema.md`
-2. 検証します。エラーがあれば修正して再検証します。
+2. 検証します。エラーがあれば修正して再検証します (`invest` が無い場合は `cargo build --release`、または GitHub Releases の build-<sha> から取得)。
 
 ```bash
-./target/release/invest validate work/<AGENT>/<日付>/proposal.json
+./target/release/invest validate <ブリーフのディレクトリ>/proposal.json
 ```
 
-3. 提出します (隔離実行モードでは提出はランナーが行うため、検証まで行えば完了です)。
+3. 提出します (A の隔離実行モードでは提出はランナーが行うため、検証まで行えば完了です)。
 
 ```bash
-./target/release/invest submit --agent <AGENT> --file work/<AGENT>/<日付>/proposal.json
+# B / C 共通: 検証して自分専用ブランチ proposals/<AGENT> に commit & push。サーバーが数分以内に取り込む
+scripts/agent-session.sh submit <AGENT> <ブリーフのディレクトリ>/proposal.json
 ```
 
-4. 最後に、市場判断の要約と各ペルソナへの提案の要点をユーザーに3〜8行で報告します。git commit はユーザーに求められた場合のみ行います。
+4. 最後に、市場判断の要約と各ペルソナへの提案の要点をユーザーに3〜8行で報告します。main ブランチへの commit はユーザーに求められた場合のみ行います。
 
 ## 品質基準
 

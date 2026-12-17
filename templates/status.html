@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}稼働状況 | 投資戦略ラボ{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">運用</p><h1>稼働状況</h1>
+  <p class="muted small" id="status-meta">読み込み中…</p></div>
+  <div class="toolbar"><button type="button" id="refresh">更新</button><span class="muted small">60秒ごとに自動更新</span></div>
+</div>
+
+<section class="tiles" id="health"></section>
+
+<section class="card">
+  <header class="card-head"><h2>デプロイ</h2><span class="muted small">GitHub から取得するプル型デプロイ</span></header>
+  <dl class="kv" id="deploy-kv"></dl>
+  <details><summary>デプロイ履歴</summary><div class="table-scroll"><table id="deploy-history"></table></div></details>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>GitHub 経由のデータ同期</h2><span class="muted small">ブリーフ公開 (market-data) と提案の取り込み (proposals/&lt;agent&gt;)</span></header>
+  <dl class="kv" id="briefs-kv"></dl>
+  <div class="table-scroll"><table id="sync-agents"></table></div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>エージェントの提出状況</h2><span class="muted small" id="agents-note"></span></header>
+  <div class="table-scroll"><table id="agents-matrix"></table></div>
+</section>
+
+<section class="card">
+  <h2>運用ログ</h2>
+  <div class="table-scroll"><table id="ops-log"></table></div>
+</section>
+
+<section class="card">
+  <h2>バッチ実行履歴</h2>
+  <div class="table-scroll"><table id="batch-runs"></table></div>
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>データの鮮度</h2><span class="muted small">最終データ日からの経過日数</span></header>
+  <div class="grid cols-3">
+    <div><h4>価格</h4><div class="table-scroll"><table id="fresh-prices"></table></div></div>
+    <div><h4>マクロ指標 (FRED)</h4><div class="table-scroll"><table id="fresh-macro"></table></div></div>
+    <div><h4>ニュース</h4><div class="table-scroll"><table id="fresh-news"></table></div></div>
+  </div>
+</section>
+
+<section class="grid cols-2">
+  <article class="card"><h2>データ品質の補正</h2><div class="table-scroll"><table id="quality"></table></div></article>
+  <article class="card"><h2>データベース</h2><p class="muted small" id="db-size"></p><div class="table-scroll"><table id="tables"></table></div></article>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{{ root }}assets/status.js"></script>{% endblock %}

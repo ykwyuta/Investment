@@ -3,3 +3,9 @@
 /data/*.duckdb.wal
 /work/
 /public/
+/state/
+/.agent-work/
+# 提案は各エージェントの proposals/<agent> ブランチで管理し、サーバーが同期して取り込む
+/proposals/*
+!/proposals/.gitkeep
+!/proposals/README.md

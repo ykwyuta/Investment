@@ -1,0 +1,24 @@
+[Unit]
+Description=invest site server (behind Cloudflare Tunnel + Access)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=invest
+Group=invest
+WorkingDirectory=/opt/invest/repo
+EnvironmentFile=/etc/invest/invest.env
+EnvironmentFile=/etc/invest/access.env
+# 127.0.0.1 のみで待ち受ける。外部からは cloudflared 経由でのみ到達する。
+# 新しいバイナリがデプロイされるとプロセスが自ら終了し、Restart=always で新版が起動する。
+ExecStart=/opt/invest/bin/invest --root /opt/invest/repo serve --addr 127.0.0.1:8080
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadOnlyPaths=/opt/invest
+ReadWritePaths=/opt/invest/repo/state
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

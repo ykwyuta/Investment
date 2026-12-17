@@ -8,10 +8,12 @@ mod evaluate;
 mod export;
 mod fetch;
 mod indicators;
+mod ops;
 mod proposal;
 mod serve;
 mod site;
 mod stats;
+mod status;
 
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
@@ -19,7 +21,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "invest", version, about = "市場データ収集・投資戦略提案・分析サイト生成")]
+#[command(name = "invest", version = ops::LONG_VERSION, about = "市場データ収集・投資戦略提案・分析サイト生成")]
 struct Cli {
     /// リポジトリのルート (config/ があるディレクトリ)
     #[arg(long, global = true, env = "INVEST_ROOT", default_value = ".")]
@@ -27,6 +29,9 @@ struct Cli {
     /// DuckDB ファイル (省略時は config/settings.toml の paths.database)
     #[arg(long, global = true, env = "INVEST_DB")]
     db: Option<PathBuf>,
+    /// プル型デプロイのインストール先 (releases/ と bin/ を置くディレクトリ)
+    #[arg(long, global = true, env = "INVEST_INSTALL_DIR")]
+    install_dir: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
 }
@@ -74,6 +79,9 @@ enum Cmd {
         /// 既存の提案を上書きする
         #[arg(long)]
         force: bool,
+        /// 保存先のルート (省略時はリポジトリ。proposals/<agent> ブランチのワークツリー等を指定)
+        #[arg(long)]
+        dest_root: Option<PathBuf>,
     },
     /// 提案を DuckDB に取り込み、事後評価を更新する
     Evaluate,
@@ -82,18 +90,51 @@ enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// 日次バッチ: collect + build-site
+    /// 日次バッチ: collect (+ ブリーフ公開) + build-site
     Daily {
         #[arg(long)]
         out: Option<PathBuf>,
+        /// ブリーフを GitHub の data ブランチへ公開する
+        #[arg(long)]
+        publish_briefs: bool,
     },
-    /// 生成済みサイトをローカル配信する
+    /// 生成済みサイトを配信する (Cloudflare Tunnel の背後で使う)
     Serve {
         #[arg(long)]
         dir: Option<PathBuf>,
         #[arg(long, default_value = "127.0.0.1:8080")]
         addr: String,
+        #[arg(long, default_value_t = 4)]
+        threads: usize,
+        /// 認証設定なしでループバック以外に公開する (非推奨)
+        #[arg(long)]
+        insecure_no_auth: bool,
     },
+    /// プル型デプロイ: GitHub を確認し、CI ビルド済みバイナリとチェックアウトを更新する
+    Deploy {
+        #[command(subcommand)]
+        action: Option<DeployCmd>,
+        /// GitHub Releases ではなくサーバー上で cargo build する
+        #[arg(long)]
+        build_local: bool,
+    },
+    /// 各エージェントの proposals/<agent> ブランチを取得・検証して取り込む
+    Sync,
+    /// 全エージェントのブリーフを生成し、GitHub の data ブランチへ公開する
+    PublishBriefs {
+        #[arg(long)]
+        date: Option<NaiveDate>,
+        /// commit のみ行い push しない
+        #[arg(long)]
+        no_push: bool,
+    },
+    /// 定期実行 (数分ごと): deploy + sync + 変更があれば build-site
+    OpsTick {
+        #[arg(long)]
+        build_local: bool,
+    },
+    /// 状況確認用の status.json を表示する
+    Status,
     /// DuckDB に対して SQL を実行し結果を JSON Lines で表示する
     Query {
         sql: String,
@@ -110,6 +151,19 @@ enum Cmd {
     },
 }
 
+#[derive(Subcommand)]
+enum DeployCmd {
+    /// 更新を確認して適用する (既定)
+    Check,
+    /// 直前 (または指定) のリリースに戻し、自動更新を停止する
+    Rollback {
+        #[arg(long)]
+        to: Option<String>,
+    },
+    /// ロールバックによる固定を解除する
+    Unpin,
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let root = cli.root.canonicalize().with_context(|| format!("root {}", cli.root.display()))?;
@@ -121,6 +175,25 @@ fn main() -> Result<()> {
         Ok(conn)
     };
     let site_out = |o: Option<PathBuf>| o.unwrap_or_else(|| cfg.path(&cfg.settings.paths.site_out));
+    // DuckDB と state/ を変更するコマンドは排他する (serve / validate / status 以外)
+    let wait = std::time::Duration::from_secs(match &cli.cmd {
+        Cmd::OpsTick { .. } => 30,
+        _ => 900,
+    });
+    let _lock = match &cli.cmd {
+        Cmd::Serve { .. } | Cmd::Validate { .. } | Cmd::Status => None,
+        Cmd::Submit { .. } => None,
+        Cmd::OpsTick { .. } => match ops::state::Lock::acquire(&root, wait) {
+            Ok(l) => l,
+            Err(e) => {
+                let _ = ops::state::log_event(&root, "tick", "skipped", &format!("{e:#}"));
+                eprintln!("skip: {e:#}");
+                return Ok(());
+            }
+        },
+        _ => ops::state::Lock::acquire(&root, wait)?,
+    };
+    let install_dir = cli.install_dir.clone();
 
     match cli.cmd {
         Cmd::Init => {
@@ -159,8 +232,12 @@ fn main() -> Result<()> {
             anyhow::ensure!(v.ok(), "invalid proposal");
             println!("OK: {} personas", p.personas.len());
         }
-        Cmd::Submit { agent, file, force } => {
-            let dest = proposal::submit(&cfg, &agent, &file, force)?;
+        Cmd::Submit { agent, file, force, dest_root } => {
+            let mut c = cfg.clone();
+            if let Some(d) = dest_root {
+                c.root = d;
+            }
+            let dest = proposal::submit(&c, &agent, &file, force)?;
             println!("saved {}", dest.display());
         }
         Cmd::Evaluate => {
@@ -170,13 +247,62 @@ fn main() -> Result<()> {
             println!("{} proposal files, {n} evaluations", ps.len());
         }
         Cmd::BuildSite { out } => build_site(&cfg, &open()?, &site_out(out))?,
-        Cmd::Daily { out } => {
+        Cmd::Daily { out, publish_briefs } => {
             let conn = open()?;
             let r = collect::run(&cfg, &conn, &parts(&[]))?;
             eprintln!("collect: {} errors", r.errors.len());
+            ops::state::log_event(&root, "collect", if r.errors.is_empty() { "ok" } else { "warning" },
+                &format!("prices {} / macro {} / news {} / errors {}", r.prices_rows, r.macro_rows, r.news_rows, r.errors.len()))?;
+            if publish_briefs {
+                publish(&cfg, &conn, None, true)?;
+            }
             build_site(&cfg, &conn, &site_out(out))?;
         }
-        Cmd::Serve { dir, addr } => serve::serve(&site_out(dir), &addr)?,
+        Cmd::Serve { dir, addr, threads, insecure_no_auth } => serve::serve(serve::ServeOptions {
+            root: root.clone(),
+            site_dir: site_out(dir),
+            addr,
+            threads,
+            insecure_no_auth,
+        })?,
+        Cmd::Deploy { action, build_local } => {
+            let install = install_dir.context("--install-dir (INVEST_INSTALL_DIR) is required")?;
+            let source = binary_source(&cfg, build_local)?;
+            let d = ops::deploy::Deployer {
+                root: &root,
+                install_dir: &install,
+                settings: &cfg.settings.deploy,
+                source: source.as_ref(),
+                verify_version: true,
+            };
+            match action.unwrap_or(DeployCmd::Check) {
+                DeployCmd::Check => {
+                    let o = d.tick();
+                    let st: ops::deploy::DeployState = ops::state::read(&root, ops::deploy::STATE_FILE);
+                    ops::state::log_event(&root, "deploy", &st.status, &st.message)?;
+                    println!("{}: {}", st.status, st.message);
+                    o?;
+                }
+                DeployCmd::Rollback { to } => {
+                    let t = d.rollback(to)?;
+                    ops::state::log_event(&root, "deploy", "rollback", &format!("rolled back to {t}"))?;
+                    println!("rolled back to {t} (auto update paused; `invest deploy unpin` to resume)");
+                }
+                DeployCmd::Unpin => {
+                    d.unpin()?;
+                    ops::state::log_event(&root, "deploy", "unpin", "auto update resumed")?;
+                }
+            }
+        }
+        Cmd::Sync => {
+            let changed = ops::sync::sync_proposals(&cfg)?;
+            let st: ops::sync::SyncState = ops::state::read(&root, ops::sync::STATE_FILE);
+            ops::state::log_event(&root, "sync", &st.status, &st.message)?;
+            println!("{} (changed: {changed})", st.message);
+        }
+        Cmd::PublishBriefs { date, no_push } => publish(&cfg, &open()?, date, !no_push)?,
+        Cmd::OpsTick { build_local } => ops_tick(&cfg, install_dir.as_deref(), build_local, &site_out(None))?,
+        Cmd::Status => println!("{}", serde_json::to_string_pretty(&status::build(&cfg, &db::open(&db_path)?)?)?),
         Cmd::Query { sql, write } => {
             let conn = open()?;
             if write {
@@ -209,12 +335,103 @@ fn parts(only: &[PartArg]) -> Vec<collect::Part> {
 }
 
 fn build_site(cfg: &config::Config, conn: &duckdb::Connection, out: &std::path::Path) -> Result<()> {
+    let started = chrono::Utc::now().naive_utc();
     let ps = proposal::ingest(cfg, conn)?;
     let n = evaluate::evaluate_all(cfg, conn, &ps)?;
     export::export_all(cfg, conn, out)?;
     site::build(cfg, conn, &ps, out)?;
-    println!("site built at {} ({} proposal files, {n} evaluations)", out.display(), ps.len());
+    let msg = format!("{} proposal files, {n} evaluations", ps.len());
+    conn.execute(
+        "INSERT INTO batch_runs VALUES (?, ?, ?, 'ok', ?)",
+        duckdb::params![format!("build-site-{}", chrono::Utc::now().format("%Y%m%dT%H%M%S%.3f")), started, chrono::Utc::now().naive_utc(),
+                        serde_json::json!({"message": msg}).to_string()],
+    )?;
+    // status.json は batch_runs を含むため最後に書く
+    // 稼働状況の生成に失敗してもサイト本体は公開済みなので、警告として記録する
+    if let Err(e) = status::write(cfg, conn, out) {
+        eprintln!("warning: status.json: {e:#}");
+        ops::state::log_event(&cfg.root, "build-site", "warn", &format!("{msg} / status.json の生成に失敗: {e}"))?;
+    } else {
+        ops::state::log_event(&cfg.root, "build-site", "ok", &msg)?;
+    }
+    println!("site built at {} ({msg})", out.display());
     Ok(())
+}
+
+fn publish(cfg: &config::Config, conn: &duckdb::Connection, date: Option<NaiveDate>, push: bool) -> Result<()> {
+    let as_of = match date {
+        Some(d) => d,
+        None => stats::latest_market_date(conn)?.context("no market data")?,
+    };
+    match ops::sync::publish_briefs(cfg, conn, as_of, push) {
+        Ok(r) => {
+            ops::state::log_event(&cfg.root, "publish-briefs", "ok", &format!("{as_of}: {} (pushed: {})", r.message, r.pushed))?;
+            println!("briefs {as_of}: {} (pushed: {})", r.message, r.pushed);
+            Ok(())
+        }
+        Err(e) => {
+            ops::state::log_event(&cfg.root, "publish-briefs", "error", &format!("{e:#}"))?;
+            Err(e)
+        }
+    }
+}
+
+fn binary_source(cfg: &config::Config, build_local: bool) -> Result<Box<dyn ops::deploy::BinarySource + '_>> {
+    Ok(if build_local {
+        Box::new(ops::deploy::LocalBuildSource { root: cfg.root.clone() })
+    } else {
+        anyhow::ensure!(!cfg.settings.deploy.github_repo.is_empty(), "deploy.github_repo is not set");
+        let client = ops::github::Client::new(&cfg.settings.deploy.github_repo, std::env::var("INVEST_GITHUB_TOKEN").ok())?;
+        Box::new(ops::deploy::ReleaseSource { client, settings: &cfg.settings.deploy })
+    })
+}
+
+/// 定期実行の1回分。失敗しても次回に再試行されるよう、各段階のエラーは記録して続行する
+fn ops_tick(cfg: &config::Config, install_dir: Option<&std::path::Path>, build_local: bool, out: &std::path::Path) -> Result<()> {
+    let root = &cfg.root;
+    let mut outcome = ops::deploy::Outcome::default();
+    if let Some(install) = install_dir {
+        let source = binary_source(cfg, build_local)?;
+        let d = ops::deploy::Deployer { root, install_dir: install, settings: &cfg.settings.deploy, source: source.as_ref(), verify_version: true };
+        let res = d.tick();
+        let st: ops::deploy::DeployState = ops::state::read(root, ops::deploy::STATE_FILE);
+        if res.is_err() || outcome_changed(&res) {
+            ops::state::log_event(root, "deploy", &st.status, &st.message)?;
+        }
+        outcome = res.unwrap_or_default();
+    }
+    let synced = match ops::sync::sync_proposals(cfg) {
+        Ok(c) => {
+            if c {
+                let st: ops::sync::SyncState = ops::state::read(root, ops::sync::STATE_FILE);
+                ops::state::log_event(root, "sync", &st.status, &st.message)?;
+            }
+            c
+        }
+        Err(e) => {
+            ops::state::log_event(root, "sync", "error", &format!("{e:#}"))?;
+            false
+        }
+    };
+    if outcome.binary_changed || outcome.checkout_changed || synced {
+        if let (true, Some(install)) = (outcome.binary_changed, install_dir) {
+            // 新しいバイナリでサイトを再生成する (テンプレート・アセットはバイナリに埋め込まれている)
+            let st = std::process::Command::new(ops::deploy::bin_link(install))
+                .args(["--root", &root.to_string_lossy(), "build-site", "--out", &out.to_string_lossy()])
+                .env(ops::state::LOCK_HELD_ENV, "1")
+                .status()?;
+            anyhow::ensure!(st.success(), "build-site with new binary failed");
+        } else {
+            let conn = db::open(&cfg.db_path())?;
+            db::sync_reference(&conn, cfg)?;
+            build_site(cfg, &conn, out)?;
+        }
+    }
+    Ok(())
+}
+
+fn outcome_changed(r: &Result<ops::deploy::Outcome>) -> bool {
+    matches!(r, Ok(o) if o.binary_changed || o.checkout_changed)
 }
 
 fn query(conn: &duckdb::Connection, sql: &str) -> Result<()> {

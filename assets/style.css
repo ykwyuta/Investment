@@ -187,3 +187,13 @@ textarea#sql {
 .toolbar { display: flex; gap: .5rem; align-items: center; margin-top: .5rem; flex-wrap: wrap; }
 .toolbar button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .toolbar button:disabled { opacity: .5; cursor: default; }
+
+/* 状態表示 (色 + 記号 + ラベル。色だけに頼らない) */
+.status { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; font-weight: 600; }
+.tile .value .status { font-size: 1.15rem; }
+.status .icon { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: 50%; color: #fff; font-size: .8em; }
+.st-ok .icon { background: #0a7a1f; }
+.st-warn .icon { background: #b26a00; }
+.st-err .icon { background: #c0392b; }
+.st-wait .icon { background: #6b6b67; }
+.user-chip { font-size: .8rem; color: var(--text-secondary); }

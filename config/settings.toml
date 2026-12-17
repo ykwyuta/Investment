@@ -20,3 +20,17 @@ ids = ["claude-code", "codex", "antigravity"]
 [evaluation]
 # 提案日からの営業日数で事後評価する
 horizons = [5, 21, 63, 126, 252]
+
+[deploy]
+# プル型デプロイ / GitHub 経由のデータ交換 (docs/operations.md)
+github_repo = "ykwyuta/Investment"
+branch = "main"
+# これらのパスを最後に変更したコミットの SHA で CI がリリース (build-<sha>) を作る。
+# .github/workflows/release.yml の CODE_PATHS と一致させること
+code_paths = ["src", "templates", "assets", "build.rs", "Cargo.toml", "Cargo.lock"]
+release_tag_prefix = "build-"
+asset = "invest-aarch64-unknown-linux-gnu"
+keep_releases = 5
+data_branch = "market-data"
+proposals_branch_prefix = "proposals/"
+keep_brief_days = 30

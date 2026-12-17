@@ -6,7 +6,11 @@
       "Read(./work/codex/**)",
       "Read(./work/antigravity/**)",
       "Bash(cat proposals/*)",
-      "Bash(git show:*proposals*)"
+      "Bash(git show:*proposals*)",
+      "Read(./.agent-work/codex/**)",
+      "Read(./.agent-work/antigravity/**)",
+      "Bash(git fetch origin proposals/codex*)",
+      "Bash(git fetch origin proposals/antigravity*)"
     ]
   }
 }

@@ -1,0 +1,142 @@
+name: release
+# main への push ごとに「コードバージョン」(コード関連パスを最後に変更したコミット) のリリースを作る。
+# サーバーは GitHub をポーリングして build-<code_sha> のアセットを取得する (プル型デプロイ)。
+# データだけの変更 (config/ など) ではコードバージョンが変わらないためビルドは行われない。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # config/settings.toml の deploy.code_paths と一致させること
+  CODE_PATHS: "src templates assets build.rs Cargo.toml Cargo.lock"
+  KEEP_RELEASES: "20"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      code_sha: ${{ steps.plan.outputs.code_sha }}
+      exists: ${{ steps.plan.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CODE_SHA=$(git log -1 --format=%H HEAD -- $CODE_PATHS)
+          echo "code_sha=$CODE_SHA" >> "$GITHUB_OUTPUT"
+          if gh release view "build-$CODE_SHA" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx invest-aarch64-unknown-linux-gnu; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "code version: $CODE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+  # 本番サーバー用 (Arm64 Linux)。テスト → ビルド → リリース作成
+  server:
+    needs: plan
+    if: needs.plan.outputs.exists != 'true'
+    runs-on: ubuntu-24.04-arm
+    env:
+      CODE_SHA: ${{ needs.plan.outputs.code_sha }}
+      TARGET: aarch64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.code_sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release --locked
+      - name: build
+        env:
+          INVEST_CODE_SHA: ${{ needs.plan.outputs.code_sha }}
+        run: |
+          export INVEST_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cargo build --release --locked
+          mkdir dist && cp target/release/invest "dist/invest-$TARGET"
+          cd dist && sha256sum "invest-$TARGET" > "invest-$TARGET.sha256"
+          "./invest-$TARGET" --version | tee /dev/stderr | grep -q "$CODE_SHA"
+      - name: smoke test (demo data)
+        run: |
+          B=dist/invest-$TARGET
+          $B --db /tmp/demo.duckdb demo-data --days 300
+          $B --db /tmp/demo.duckdb build-site --out /tmp/site
+          test -f /tmp/site/status.html && test -f /tmp/site/data/status.json
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/invest-${{ env.TARGET }}
+      - name: create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "build-$CODE_SHA" >/dev/null 2>&1 || \
+            gh release create "build-$CODE_SHA" --target "$CODE_SHA" --prerelease \
+              --title "build ${CODE_SHA:0:12}" --notes "code version $CODE_SHA (built from ${{ github.sha }})"
+          gh release upload "build-$CODE_SHA" dist/* --clobber
+
+  # エージェントを実行する端末向け (validate / submit 用)。サーバーのデプロイはこれを待たない
+  tools:
+    needs: [plan, server]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-24.04, ext: "" }
+          - { target: aarch64-apple-darwin, os: macos-14, ext: "" }
+          - { target: x86_64-pc-windows-msvc, os: windows-2022, ext: ".exe" }
+    runs-on: ${{ matrix.os }}
+    env:
+      CODE_SHA: ${{ needs.plan.outputs.code_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.code_sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        shell: bash
+        env:
+          INVEST_CODE_SHA: ${{ needs.plan.outputs.code_sha }}
+        run: |
+          export INVEST_BUILD_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cargo build --release --locked
+          f="invest-${{ matrix.target }}${{ matrix.ext }}"
+          mkdir dist && cp "target/release/invest${{ matrix.ext }}" "dist/$f"
+          cd dist
+          if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+          "./$f" --version
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/invest-${{ matrix.target }}${{ matrix.ext }}
+      - name: upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload "build-$CODE_SHA" dist/* --clobber
+
+  prune:
+    needs: [server]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: delete old build releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq "[.[] | select(.tagName | startswith(\"build-\"))] | sort_by(.createdAt) | reverse | .[$KEEP_RELEASES:][] | .tagName" |
+          while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done
