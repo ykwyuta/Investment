@@ -25,7 +25,8 @@
     return { x: dates.slice(i), cols: cols.map((c) => c.slice(i)) };
   }
 
-  let summary, instruments, lastDate;
+  let summary, instruments, stocks, groupsData, lastDate;
+  const findSymbol = (sym) => instruments.find((i) => i.symbol === sym) || stocks.find((i) => i.symbol === sym);
 
   function tiles() {
     const box = document.getElementById('tiles');
@@ -104,7 +105,7 @@
   }
 
   async function detail() {
-    const inst = instruments.find((i) => i.symbol === state.detail);
+    const inst = findSymbol(state.detail);
     if (!inst) return;
     const d = await series(inst);
     const s = sliceBy(d.date, [d.close, d.sma_50, d.sma_200, d.drawdown_252d, d.vol_21d, d.rsi_14], cutoff(lastDate));
@@ -213,6 +214,112 @@
     render();
   }
 
+  // ---- ETF の構成銘柄 ----
+  function groupSummary() { return (summary.constituents || []).find((g) => g.id === state.group); }
+  function groupTiles() {
+    const g = groupSummary();
+    const box = document.getElementById('group-tiles');
+    box.replaceChildren();
+    if (!g) { box.appendChild(h('p', 'muted', 'データがありません')); return; }
+    const add = (label, value, sub) => {
+      const t = h('div', 'tile');
+      t.append(h('div', 'label', label), h('div', 'value', value), h('div', 'sub', sub || ''));
+      box.appendChild(t);
+    };
+    add('200日線を上回る銘柄', fmt.pct(g.pct_above_sma200), '1ヶ月前 ' + fmt.pct(g.pct_above_sma200_1m_ago));
+    add('50日線を上回る銘柄', fmt.pct(g.pct_above_sma50), g.n_members + ' / ' + g.total_members + ' 銘柄 ・ ' + g.date);
+    const gap = g.etf_ret_63d != null && g.ew_ret_63d != null ? g.etf_ret_63d - g.ew_ret_63d : null;
+    add('ETF − 等ウェイト平均 (3ヶ月)', gap == null ? '–' : (gap >= 0 ? '+' : '') + (gap * 100).toFixed(1) + 'pt',
+      g.etf + ' ' + fmt.spct(g.etf_ret_63d) + ' / 等ウェイト ' + fmt.spct(g.ew_ret_63d));
+    add('ETF に勝つ銘柄 (3ヶ月)', fmt.pct(g.pct_beating_etf_63d), '低いほど一部銘柄が牽引');
+    add('1ヶ月リターン中央値', fmt.spct(g.median_ret_21d), 'ばらつき (3ヶ月) ' + fmt.pct(g.dispersion_63d));
+  }
+  function groupCharts() {
+    const d = groupsData.find((g) => g.id === state.group);
+    const a = document.getElementById('group-breadth');
+    const b = document.getElementById('group-gap');
+    if (!d || !d.date.length) { a.textContent = b.textContent = 'データがありません'; return; }
+    const s = sliceBy(d.date, [d.pct_above_sma200, d.pct_above_sma50, d.etf_ret_63d, d.ew_ret_63d], cutoff(lastDate));
+    responsive(a, () => line(a, { x: s.x, series: [
+      { name: '200日線より上', values: s.cols[0] }, { name: '50日線より上', values: s.cols[1] }],
+      format: fmt.pct, yMin: 0, yMax: 1, refLines: [0.5], label: '構成銘柄の広がり' }));
+    responsive(b, () => line(b, { x: s.x, series: [
+      { name: d.etf + ' (ETF)', values: s.cols[2] }, { name: '等ウェイト平均', values: s.cols[3] }],
+      format: fmt.spct, zero: true, label: '3ヶ月リターン' }));
+  }
+  function sortableTable(t, cols, rows, sortKey, onRow) {
+    let desc = true;
+    function render() {
+      const sorted = [...rows].sort((a, b) => {
+        const x = a[sortKey], y = b[sortKey];
+        if (x == null) return 1; if (y == null) return -1;
+        return (x > y ? 1 : x < y ? -1 : 0) * (desc ? -1 : 1);
+      });
+      t.replaceChildren();
+      const head = h('tr');
+      cols.forEach(([k, label, , num]) => {
+        const th = h('th', 'sortable' + (num ? ' num' : ''), label + (k === sortKey ? (desc ? ' ▼' : ' ▲') : ''));
+        th.addEventListener('click', () => { if (sortKey === k) desc = !desc; else { sortKey = k; desc = true; } render(); });
+        head.appendChild(th);
+      });
+      t.appendChild(head);
+      sorted.forEach((r) => {
+        const tr = h('tr');
+        cols.forEach(([k, , f, num]) => {
+          const v = r[k];
+          const td = h('td', num ? 'num' : null, f(v));
+          if (k.startsWith('ret_') || k.startsWith('median_') || k === 'drawdown_252d') td.classList.add(v == null ? 'muted' : v >= 0 ? 'pos' : 'neg');
+          tr.appendChild(td);
+        });
+        if (onRow) {
+          tr.classList.add('clickable');
+          tr.tabIndex = 0;
+          tr.addEventListener('click', () => onRow(r));
+          tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') onRow(r); });
+        }
+        t.appendChild(tr);
+      });
+    }
+    render();
+  }
+  function groupTables() {
+    const g = groupSummary();
+    const st = document.getElementById('group-sectors');
+    const mt = document.getElementById('group-members');
+    if (!g) { st.replaceChildren(); mt.replaceChildren(); return; }
+    const txt = (v) => v;
+    const ma = (v) => (v == null ? '–' : v ? '上' : '下');
+    const mv = document.getElementById('group-movers');
+    mv.replaceChildren();
+    [['上位', g.leaders], ['下位', g.laggards]].forEach(([label, list]) => {
+      const col = h('div');
+      col.appendChild(h('div', 'muted small', label));
+      const ol = h('ol');
+      list.forEach((x) => {
+        const li = h('li');
+        const row = h('div', 'row');
+        const nm = h('span', 'nm', x.name + ' ');
+        nm.title = x.name + ' (' + x.symbol + ')';
+        nm.appendChild(h('span', 'muted small', x.symbol));
+        row.append(nm, h('span', 'num ' + (x.ret_21d >= 0 ? 'pos' : 'neg'), fmt.spct(x.ret_21d)));
+        li.appendChild(row);
+        ol.appendChild(li);
+      });
+      col.appendChild(ol);
+      mv.appendChild(col);
+    });
+    sortableTable(st, [['sector', '業種', txt], ['n', '銘柄数', (v) => String(v), true], ['median_ret_21d', '1ヶ月', fmt.spct, true],
+      ['median_ret_63d', '3ヶ月', fmt.spct, true], ['pct_above_sma50', '50日線より上', fmt.pct, true]], g.sectors, 'median_ret_63d');
+    sortableTable(mt, [['symbol', '銘柄', txt], ['name', '名称', txt], ['sector', '業種', txt], ['ret_21d', '1ヶ月', fmt.spct, true],
+      ['ret_63d', '3ヶ月', fmt.spct, true], ['ret_252d', '1年', fmt.spct, true], ['drawdown_252d', 'DD(1年)', fmt.spct, true],
+      ['above_sma200', '200日線', ma]], g.members, 'ret_21d', (r) => {
+      state.detail = r.symbol;
+      document.getElementById('detail-symbol').value = r.symbol;
+      detail();
+      document.getElementById('detail-symbol').closest('section').scrollIntoView({ behavior: 'smooth' });
+    });
+  }
+
   function headlines() {
     const ul = document.getElementById('headlines');
     ul.replaceChildren();
@@ -228,12 +335,13 @@
     });
   }
 
-  function renderRanged() { perf(); detail(); breadth(); macro(); corrHistory(); }
+  function renderRanged() { perf(); detail(); breadth(); groupCharts(); macro(); corrHistory(); }
 
   document.addEventListener('DOMContentLoaded', async () => {
     try {
-      [summary, instruments, breadthData, macroData, corrData] = await Promise.all([
-        getJSON('summary.json'), getJSON('instruments.json'), getJSON('breadth.json'), getJSON('macro.json'), getJSON('correlation_history.json')]);
+      [summary, instruments, breadthData, macroData, corrData, stocks, groupsData] = await Promise.all([
+        getJSON('summary.json'), getJSON('instruments.json'), getJSON('breadth.json'), getJSON('macro.json'), getJSON('correlation_history.json'),
+        getJSON('stocks.json').catch(() => []), getJSON('constituents.json').catch(() => [])]);
     } catch (e) {
       document.getElementById('asof').textContent = 'データを読み込めませんでした (' + e.message + ')。invest build-site を実行し、HTTP サーバー経由で開いてください。';
       return;
@@ -246,8 +354,20 @@
     state.detail = instruments.some((i) => i.symbol === '^GSPC') ? '^GSPC' : instruments[0].symbol;
 
     const sel = document.getElementById('detail-symbol');
-    instruments.forEach((i) => { const o = h('option', null, i.name + ' (' + i.symbol + ')'); o.value = i.symbol; sel.appendChild(o); });
+    const og1 = h('optgroup'); og1.label = 'ETF・指標';
+    instruments.forEach((i) => { const o = h('option', null, i.name + ' (' + i.symbol + ')'); o.value = i.symbol; og1.appendChild(o); });
+    sel.appendChild(og1);
+    if (stocks.length) {
+      const og2 = h('optgroup'); og2.label = '構成銘柄（分析専用）';
+      stocks.forEach((i) => { const o = h('option', null, i.name + ' (' + i.symbol + ')'); o.value = i.symbol; og2.appendChild(o); });
+      sel.appendChild(og2);
+    }
     sel.value = state.detail;
+    const gs = document.getElementById('group-select');
+    groupsData.forEach((g) => { const o = h('option', null, g.name + ' / ' + g.etf); o.value = g.id; gs.appendChild(o); });
+    state.group = groupsData.length ? groupsData[0].id : null;
+    if (!groupsData.length) document.getElementById('constituents').hidden = true;
+    gs.addEventListener('change', () => { state.group = gs.value; groupTiles(); groupCharts(); groupTables(); });
     sel.addEventListener('change', () => { state.detail = sel.value; detail(); });
     const ms = document.getElementById('macro-select');
     macroData.forEach((m) => { const o = h('option', null, m.name); o.value = m.series_id; ms.appendChild(o); });
@@ -260,6 +380,6 @@
       state.range = Number(b.dataset.range);
       renderRanged();
     }));
-    tiles(); picker(); table(); corrMatrix(); headlines(); renderRanged();
+    tiles(); picker(); table(); corrMatrix(); headlines(); groupTiles(); groupTables(); renderRanged();
   });
 })();

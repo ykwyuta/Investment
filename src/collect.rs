@@ -33,17 +33,49 @@ pub fn run(cfg: &Config, conn: &Connection, parts: &[Part]) -> Result<Report> {
     let wait = Duration::from_millis(cfg.settings.collect.request_interval_ms);
 
     if parts.contains(&Part::Prices) {
-        for inst in cfg.fetchable_instruments() {
-            match collect_prices(cfg, conn, &client, &inst.symbol) {
+        // ETF・指標を先に、構成銘柄は取得が古い順に (レート制限で打ち切られても次回は続きから埋まる)
+        let mut symbols: Vec<&str> = cfg.fetchable_instruments().map(|i| i.symbol.as_str()).collect();
+        let mut stocks: Vec<(Option<NaiveDate>, &str)> = cfg
+            .stocks
+            .iter()
+            .map(|s| Ok((last_date(conn, "SELECT max(date) FROM prices_daily WHERE symbol = ?", &s.symbol)?, s.symbol.as_str())))
+            .collect::<Result<_>>()?;
+        stocks.sort();
+        symbols.extend(stocks.into_iter().map(|(_, s)| s));
+
+        let mut cooldown = Duration::from_secs(30);
+        let mut limited_streak = 0;
+        let mut i = 0;
+        while i < symbols.len() {
+            let symbol = symbols[i];
+            match collect_prices(cfg, conn, &client, symbol) {
                 Ok(n) => {
-                    eprintln!("[prices] {:<10} {n} rows", inst.symbol);
+                    eprintln!("[prices] {:<10} {n} rows", symbol);
                     report.prices_rows += n;
+                    limited_streak = 0;
+                    cooldown = Duration::from_secs(30);
+                }
+                Err(e) if fetch::rate_limited(&e).is_some() => {
+                    limited_streak += 1;
+                    if limited_streak > 3 {
+                        let rest = symbols.len() - i;
+                        eprintln!("[prices] rate limited repeatedly; skipping {rest} symbols until the next run");
+                        report.errors.push(format!("prices: Yahoo Finance のレート制限により {rest} 銘柄を次回に持ち越し"));
+                        break;
+                    }
+                    let pause = fetch::rate_limited(&e).and_then(|r| r.retry_after).unwrap_or(cooldown).min(Duration::from_secs(180));
+                    eprintln!("[prices] {:<10} rate limited; waiting {}s", symbol, pause.as_secs());
+                    std::thread::sleep(pause);
+                    cooldown *= 2;
+                    continue; // 同じ銘柄を再試行
                 }
                 Err(e) => {
-                    eprintln!("[prices] {:<10} ERROR {e:#}", inst.symbol);
-                    report.errors.push(format!("prices {}: {e:#}", inst.symbol));
+                    eprintln!("[prices] {:<10} ERROR {e:#}", symbol);
+                    report.errors.push(format!("prices {}: {e:#}", symbol));
+                    limited_streak = 0;
                 }
             }
+            i += 1;
             std::thread::sleep(wait);
         }
     }
@@ -109,17 +141,24 @@ fn collect_prices(cfg: &Config, conn: &Connection, client: &reqwest::blocking::C
         Some(d) if (today - d).num_days() < 300 => &"1y".to_string(),
         _ => &cfg.settings.collect.initial_range,
     };
-    let body = fetch::get_text(client, &yahoo::url(symbol, range))?;
+    let body = fetch::get_text_rate_limited(client, &yahoo::url(symbol, range))?;
     let bars = yahoo::parse(&body)?;
     store_bars(conn, symbol, &bars, "yahoo")
 }
 
-/// 取得した日足を保存する (同じ期間の既存データは置き換える = upsert)。
+/// 取得した日足を保存する (取得できた日付だけを置き換える = upsert)。
+/// 取得元が直近の日を一時的に欠損 (終値 null) で返しても、保存済みの値は消さない。
 pub fn store_bars(conn: &Connection, symbol: &str, bars: &[yahoo::Bar], source: &str) -> Result<usize> {
-    let Some(first) = bars.first() else { return Ok(0) };
+    if bars.is_empty() {
+        return Ok(0);
+    }
     let now = Utc::now().naive_utc();
+    let dates = format!("[{}]", bars.iter().map(|b| b.date.to_string()).collect::<Vec<_>>().join(", "));
     let tx = conn.unchecked_transaction()?;
-    tx.execute("DELETE FROM prices_daily WHERE symbol = ? AND date >= ?", params![symbol, first.date])?;
+    tx.execute(
+        "DELETE FROM prices_daily WHERE symbol = ? AND date IN (SELECT unnest(CAST(? AS DATE[])))",
+        params![symbol, dates],
+    )?;
     {
         let mut app = tx.appender("prices_daily")?;
         for b in bars {
@@ -186,14 +225,14 @@ pub fn process(cfg: &Config, conn: &Connection) -> Result<()> {
     let mut stmt = conn.prepare("SELECT date, adj_close FROM prices_daily WHERE symbol = ? AND adj_close > 0 ORDER BY date")?;
     let mut all: BTreeMap<String, Vec<indicators::IndicatorRow>> = BTreeMap::new();
     let mut anomalies = vec![];
-    for inst in cfg.fetchable_instruments() {
+    for symbol in cfg.price_symbols() {
         let raw: Vec<(NaiveDate, f64)> = stmt
-            .query_map(params![inst.symbol], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .query_map(params![symbol], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_, _>>()?;
         // 異常値除去・分割調整を行った系列から指標を計算する
         let (series, found) = indicators::clean(&raw);
-        anomalies.extend(found.into_iter().map(|a| (inst.symbol.clone(), a)));
-        all.insert(inst.symbol.clone(), indicators::compute(&series));
+        anomalies.extend(found.into_iter().map(|a| (symbol.to_string(), a)));
+        all.insert(symbol.to_string(), indicators::compute(&series));
     }
     let tx = conn.unchecked_transaction()?;
     tx.execute("DELETE FROM data_quality_events", [])?;
@@ -255,12 +294,121 @@ pub fn process(cfg: &Config, conn: &Connection) -> Result<()> {
         }
         app.flush()?;
     }
+    let groups = constituent_breadth(cfg, &all);
+    tx.execute("DELETE FROM constituent_breadth", [])?;
+    {
+        let mut app = tx.appender("constituent_breadth")?;
+        for r in &groups {
+            app.append_row(params![
+                r.group_id, r.date, r.n, r.pct_above_sma50, r.pct_above_sma200, r.median_ret_21d, r.median_ret_63d,
+                r.ew_ret_63d, r.etf_ret_63d, r.pct_beating_etf_63d, r.dispersion_63d
+            ])?;
+        }
+        app.flush()?;
+    }
     tx.commit()?;
     eprintln!(
-        "[process] indicators for {} instruments, breadth for {} dates, {} data-quality corrections",
+        "[process] indicators for {} symbols, breadth for {} dates, constituent breadth {} rows, {} data-quality corrections",
         all.len(),
         by_date.len(),
+        groups.len(),
         anomalies.len()
     );
     Ok(())
+}
+
+/// 構成銘柄グループの日次集計 1 行
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupBreadthRow {
+    pub group_id: String,
+    pub date: NaiveDate,
+    pub n: i32,
+    pub pct_above_sma50: Option<f64>,
+    pub pct_above_sma200: Option<f64>,
+    pub median_ret_21d: Option<f64>,
+    pub median_ret_63d: Option<f64>,
+    /// 構成銘柄の等ウェイト平均 3ヶ月リターン
+    pub ew_ret_63d: Option<f64>,
+    /// グループの ETF の 3ヶ月リターン
+    pub etf_ret_63d: Option<f64>,
+    /// 3ヶ月リターンで ETF を上回った銘柄の割合 (低いほど一部銘柄に牽引された相場)
+    pub pct_beating_etf_63d: Option<f64>,
+    /// 3ヶ月リターンの標準偏差 (銘柄間のばらつき)
+    pub dispersion_63d: Option<f64>,
+}
+
+pub fn median(v: &mut [f64]) -> Option<f64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(|a, b| a.total_cmp(b));
+    let n = v.len();
+    Some(if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 })
+}
+
+/// 構成銘柄の騰落・ETF との比較を日付ごとに集計する。
+/// 日付は ETF の取引日を基準にし、構成銘柄の半数以上にデータがある日だけ出力する (取引所の休日差を吸収)。
+pub fn constituent_breadth(cfg: &Config, all: &BTreeMap<String, Vec<indicators::IndicatorRow>>) -> Vec<GroupBreadthRow> {
+    let mut out = vec![];
+    for g in &cfg.groups {
+        let Some(etf_rows) = all.get(&g.etf) else { continue };
+        let members: Vec<BTreeMap<NaiveDate, &indicators::IndicatorRow>> = cfg
+            .group_members(&g.id)
+            .filter_map(|s| all.get(&s.symbol))
+            .map(|rows| rows.iter().map(|r| (r.date, r)).collect())
+            .collect();
+        let total = cfg.group_members(&g.id).count();
+        for e in etf_rows {
+            let rows: Vec<&indicators::IndicatorRow> = members.iter().filter_map(|m| m.get(&e.date).copied()).collect();
+            if rows.len() * 2 < total.max(1) {
+                continue;
+            }
+            let pct = |f: &dyn Fn(&indicators::IndicatorRow) -> Option<bool>| {
+                let v: Vec<bool> = rows.iter().filter_map(|r| f(r)).collect();
+                (!v.is_empty()).then(|| v.iter().filter(|x| **x).count() as f64 / v.len() as f64)
+            };
+            let mut r21: Vec<f64> = rows.iter().filter_map(|r| r.ret_21d).collect();
+            let r63: Vec<f64> = rows.iter().filter_map(|r| r.ret_63d).collect();
+            let ew = (!r63.is_empty()).then(|| r63.iter().sum::<f64>() / r63.len() as f64);
+            let dispersion = ew.filter(|_| r63.len() >= 2).map(|m| {
+                (r63.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (r63.len() - 1) as f64).sqrt()
+            });
+            let beating = e.ret_63d.filter(|_| !r63.is_empty()).map(|etf| r63.iter().filter(|x| **x > etf).count() as f64 / r63.len() as f64);
+            out.push(GroupBreadthRow {
+                group_id: g.id.clone(),
+                date: e.date,
+                n: rows.len() as i32,
+                pct_above_sma50: pct(&|r| r.sma_50.map(|s| r.close > s)),
+                pct_above_sma200: pct(&|r| r.sma_200.map(|s| r.close > s)),
+                median_ret_21d: median(&mut r21),
+                median_ret_63d: median(&mut r63.clone()),
+                ew_ret_63d: ew,
+                etf_ret_63d: e.ret_63d,
+                pct_beating_etf_63d: beating,
+                dispersion_63d: dispersion,
+            });
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod store_tests {
+    use super::*;
+
+    fn bar(d: &str, c: f64) -> yahoo::Bar {
+        yahoo::Bar { date: d.parse().unwrap(), open: None, high: None, low: None, close: c, adj_close: c, volume: None }
+    }
+
+    #[test]
+    fn upsert_keeps_dates_missing_from_new_response() {
+        let conn = crate::db::open_in_memory().unwrap();
+        store_bars(&conn, "X", &[bar("2026-12-14", 1.0), bar("2026-12-15", 2.0), bar("2026-12-16", 3.0)], "t").unwrap();
+        // 再取得で 12-16 が欠損 (null) として落ち、12-15 は値が修正された
+        store_bars(&conn, "X", &[bar("2026-12-14", 1.0), bar("2026-12-15", 2.5)], "t").unwrap();
+        let rows: Vec<(String, f64)> = conn
+            .prepare("SELECT strftime(date, '%Y-%m-%d'), close FROM prices_daily WHERE symbol = 'X' ORDER BY date").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(rows, vec![("2026-12-14".into(), 1.0), ("2026-12-15".into(), 2.5), ("2026-12-16".into(), 3.0)]);
+    }
 }

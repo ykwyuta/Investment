@@ -460,7 +460,20 @@ mod pipeline_tests {
         let as_of: NaiveDate = "2026-01-15".parse().unwrap();
         let b = brief::build(&cfg, &conn, "codex", as_of).unwrap();
         assert!(b.snapshot.instruments.iter().all(|i| i.date <= as_of), "brief must not leak future data");
-        assert!(brief::to_markdown(&b).contains("## 5. ペルソナ"));
+        let md = brief::to_markdown(&b);
+        assert!(md.contains("## 6. ペルソナ"));
+        assert!(md.contains("## 2. ETF の構成銘柄"));
+        assert_eq!(b.snapshot.constituents.len(), cfg.groups.len());
+        for g in &b.snapshot.constituents {
+            assert!(g.date <= as_of && g.members.iter().all(|m| m.date <= as_of), "constituents must not leak future data");
+            assert!(g.pct_above_sma200.is_some() && !g.sectors.is_empty() && !g.leaders.is_empty());
+        }
+
+        // 個別株は配分に使えない
+        let mut bad = proposal::tests::sample(&cfg, "codex", "2026-01-15");
+        bad.personas[0].allocation[0].symbol = cfg.stocks[0].symbol.clone();
+        let v = proposal::validate(&cfg, &bad);
+        assert!(!v.ok() && v.errors.iter().any(|e| e.contains("分析専用")), "{:?}", v.errors);
 
         let mut p = proposal::tests::sample(&cfg, "codex", "2026-01-15");
         p.brief_id = b.brief_id.clone();
@@ -477,7 +490,8 @@ mod pipeline_tests {
         export::export_all(&cfg, &conn, out.path()).unwrap();
         site::build(&cfg, &conn, &[p], out.path()).unwrap();
         for f in ["index.html", "market.html", "sql.html", "scoreboard.html", "personas/young-nisa.html",
-                  "dates/2026-01-15/codex.html", "data/parquet/prices_daily.parquet", "data/market/summary.json"] {
+                  "dates/2026-01-15/codex.html", "data/parquet/prices_daily.parquet", "data/market/summary.json",
+                  "data/market/constituents.json", "data/market/stocks.json", "data/parquet/constituent_breadth.parquet"] {
             assert!(out.path().join(f).exists(), "{f} missing");
         }
     }

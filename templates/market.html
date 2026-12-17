@@ -36,6 +36,22 @@
   <div id="breadth-chart" class="chart"></div>
 </section>
 
+<section class="card" id="constituents">
+  <header class="card-head"><h2>ETF の構成銘柄</h2><select id="group-select" aria-label="構成銘柄グループ"></select></header>
+  <p class="muted small">ETF の代表的な大型構成銘柄を等ウェイトで集計しています。個別株は分析専用で、提案の配分には使いません。</p>
+  <div class="tiles" id="group-tiles"></div>
+  <div class="grid cols-2">
+    <div><h4>移動平均線を上回る構成銘柄の割合</h4><div id="group-breadth" class="chart"></div></div>
+    <div><h4>3ヶ月リターン：ETF と構成銘柄の等ウェイト平均（時価総額加重との差 = 大型株の影響）</h4><div id="group-gap" class="chart"></div></div>
+  </div>
+  <div class="grid cols-2">
+    <div><h4>業種別（構成銘柄の中央値）</h4><div class="table-scroll"><table id="group-sectors"></table></div></div>
+    <div><h4>1ヶ月の上位・下位</h4><div id="group-movers" class="movers"></div></div>
+  </div>
+  <h4>構成銘柄 <span class="muted small">行をクリックすると「銘柄の詳細」に表示</span></h4>
+  <div class="table-scroll"><table id="group-members"></table></div>
+</section>
+
 <section class="card">
   <header class="card-head"><h2>マクロ指標</h2><select id="macro-select" aria-label="マクロ指標"></select></header>
   <div id="macro-chart" class="chart"></div>

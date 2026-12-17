@@ -40,6 +40,18 @@ pub fn build(cfg: &Config, conn: &Connection) -> Result<Value> {
                                 "stale": a.map(|a| a > limit).unwrap_or(true)}));
     }
 
+    // 構成銘柄は件数が多いので要約のみ (古い銘柄だけ列挙)
+    let mut stale_stocks = vec![];
+    let mut fresh_stocks = 0;
+    for x in &cfg.stocks {
+        let (last, _n): (Option<NaiveDate>, i64) = st.query_row(params![x.symbol], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        match age(last) {
+            Some(a) if a <= 5 => fresh_stocks += 1,
+            a => stale_stocks.push(json!({"symbol": x.symbol, "name": x.name, "last_date": last, "age_days": a})),
+        }
+    }
+    let stocks = json!({"total": cfg.stocks.len(), "fresh": fresh_stocks, "stale": stale_stocks});
+
     let mut macros = vec![];
     let mut st = conn.prepare("SELECT max(date), count(*) FROM macro_observations WHERE series_id = ?")?;
     for s in &cfg.sources.fred {
@@ -93,7 +105,7 @@ pub fn build(cfg: &Config, conn: &Connection) -> Result<Value> {
         "version": crate::ops::LONG_VERSION,
         "latest_market_date": latest_market,
         "batch_runs": runs,
-        "freshness": {"instruments": instruments, "macro": macros, "news": feeds},
+        "freshness": {"instruments": instruments, "stocks": stocks, "macro": macros, "news": feeds},
         "agents": {"ids": cfg.settings.agents.ids, "dates": dates, "items": agents},
         "data_quality": quality,
         "tables": tables,

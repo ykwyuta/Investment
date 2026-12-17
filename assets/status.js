@@ -76,7 +76,10 @@
     const runs = (st && st.batch_runs) || [];
     const lastCollect = runs.find((r) => r.run_id.startsWith('collect'));
     const fresh = (st && st.freshness) || { instruments: [], macro: [], news: [] };
-    const stale = fresh.instruments.filter((x) => x.stale).length + fresh.macro.filter((x) => x.stale).length;
+    const stocks = fresh.stocks || { total: 0, fresh: 0, stale: [] };
+    // 構成銘柄は 1 割以上が古いときだけ警告に数える (個別の取得失敗で全体を警告にしない)
+    const staleStocks = stocks.total && stocks.stale.length * 10 >= stocks.total ? 1 : 0;
+    const stale = fresh.instruments.filter((x) => x.stale).length + fresh.macro.filter((x) => x.stale).length + staleStocks;
     const agents = (st && st.agents) || { items: [], dates: [], ids: [] };
     const behind = agents.items.filter((a) => a.behind_days == null || a.behind_days > 3).length;
 
@@ -139,6 +142,12 @@
 
     const fr = (x) => (x.stale ? badge('warning') : badge('ok'));
     table($('fresh-prices'), ['銘柄', '最終日', '#経過', '状態'], fresh.instruments.map((x) => [x.symbol, x.last_date, x.age_days, fr(x)]));
+    const sb = $('fresh-stocks');
+    if (sb) {
+      sb.replaceChildren(h('span', null, '構成銘柄 (分析専用): ' + stocks.fresh + ' / ' + stocks.total + ' 銘柄が最新 '),
+        stocks.stale.length ? badge('warning') : badge('ok'));
+      if (stocks.stale.length) sb.appendChild(h('div', 'small muted', '古い/未取得: ' + stocks.stale.map((x) => x.symbol + (x.last_date ? ' (' + x.last_date + ')' : '')).join(', ')));
+    }
     table($('fresh-macro'), ['系列', '最終日', '#経過', '状態'], fresh.macro.map((x) => [x.series_id, x.last_date, x.age_days, fr(x)]));
     table($('fresh-news'), ['ソース', '最新記事', '#24h新着'], fresh.news.map((x) => [x.name, x.last_published, x.new_24h]));
     table($('quality'), ['日付', '銘柄', '内容', '#値'], ((st && st.data_quality) || []).map((q) =>

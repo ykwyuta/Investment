@@ -57,6 +57,19 @@ pub fn generate(cfg: &Config, conn: &Connection, end: NaiveDate, days: u32) -> R
         }
         collect::store_bars(conn, &inst.symbol, &bars, "demo")?;
     }
+    // 構成銘柄: 市場ファクター + 銘柄固有の変動
+    for (k, st) in cfg.stocks.iter().enumerate() {
+        let (drift, vol, beta) = (0.04 + 0.01 * (k % 7) as f64, 0.25 + 0.02 * (k % 5) as f64, 0.7);
+        let dt: f64 = 1.0 / 252.0;
+        let mut px = 50.0 + 13.0 * k as f64;
+        let mut bars = vec![];
+        for (i, date) in dates.iter().enumerate() {
+            let shock = beta * market[i] + (1.0 - beta * beta as f64).sqrt() * rng.normal();
+            px *= (drift * dt + vol * dt.sqrt() * shock).exp();
+            bars.push(Bar { date: *date, open: Some(px), high: Some(px * 1.01), low: Some(px * 0.99), close: px, adj_close: px, volume: Some(1e6) });
+        }
+        collect::store_bars(conn, &st.symbol, &bars, "demo")?;
+    }
     for (j, s) in cfg.sources.fred.iter().enumerate() {
         let mut v = 2.0 + j as f64 * 0.3;
         let rows: Vec<(NaiveDate, f64)> = dates.iter().map(|d| { v += 0.02 * rng.normal(); (*d, v) }).collect();

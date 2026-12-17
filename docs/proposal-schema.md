@@ -43,7 +43,7 @@
 - `agent` が設定済みのエージェントであること、`brief_id` が空でないこと
 - `regime` / `stance` が列挙値であること、`confidence` が 0〜1
 - 全ペルソナを重複なく含むこと
-- `allocation`: 投資対象銘柄のみ、重複なし、ウェイト >= 0、合計 1.0 (±0.005)
+- `allocation`: 投資対象銘柄のみ (`config/universe.toml` の investable な ETF・現金等。`config/constituents.toml` の個別株は分析専用のため不可)、重複なし、ウェイト >= 0、合計 1.0 (±0.005)
 - ペルソナの `max_weight_per_asset_class` / `max_weight_per_symbol` を超えないこと
 
 ## 事後評価

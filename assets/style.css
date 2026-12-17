@@ -197,3 +197,16 @@ textarea#sql {
 .st-err .icon { background: #c0392b; }
 .st-wait .icon { background: #6b6b67; }
 .user-chip { font-size: .8rem; color: var(--text-secondary); }
+
+/* ETF の構成銘柄 */
+#group-tiles { margin: .6rem 0 1rem; }
+#group-tiles .tile { background: var(--surface-2, var(--surface-1)); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td, tr.clickable:focus-visible td { background: color-mix(in oklab, var(--text-secondary) 8%, transparent); }
+#group-members td, #group-members th, #group-sectors td, #group-sectors th { white-space: nowrap; }
+.movers { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.movers ol { margin: .3rem 0 0; padding-left: 1.3rem; }
+.movers li { padding: .2rem 0; border-bottom: 1px solid var(--border); }
+.movers li > .row { display: flex; gap: .4rem; align-items: baseline; }
+.movers li .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.movers li .num { font-variant-numeric: tabular-nums; white-space: nowrap; }

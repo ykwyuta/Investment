@@ -15,6 +15,9 @@ pub const TABLES: &[(&str, &str)] = &[
     ("indicators_daily", "加工済みテクニカル指標。close は異常値除去・分割調整済みの調整後終値"),
     ("data_quality_events", "データ品質の補正履歴 (異常値除去・分割調整)"),
     ("market_breadth", "市場の広がり (投資対象のうち移動平均を上回る割合など)"),
+    ("stocks", "構成銘柄の分析用の個別株 (業種・所属グループ。配分には使えない)"),
+    ("constituent_groups", "構成銘柄グループと対応する ETF"),
+    ("constituent_breadth", "構成銘柄グループの日次集計 (移動平均超え比率・ETF と等ウェイト平均の比較など)"),
     ("macro_series", "マクロ指標マスタ"),
     ("macro_observations", "マクロ指標の観測値 (FRED)"),
     ("news", "ニュース見出し"),
@@ -78,10 +81,9 @@ fn export_market_json(cfg: &Config, conn: &Connection, dir: &Path) -> Result<()>
         "SELECT strftime(date, '%Y-%m-%d'), close, sma_50, sma_200, vol_21d, rsi_14, drawdown_252d, ret_252d
          FROM indicators_daily WHERE symbol = ? ORDER BY date",
     )?;
-    let mut index = vec![];
-    for inst in cfg.fetchable_instruments() {
+    let mut write_series = |symbol: &str, name: &str| -> Result<Option<String>> {
         let mut cols: [Vec<Value>; 8] = Default::default();
-        let mut rows = st.query(params![inst.symbol])?;
+        let mut rows = st.query(params![symbol])?;
         while let Some(r) = rows.next()? {
             cols[0].push(json!(r.get::<_, String>(0)?));
             cols[1].push(round(r.get(1)?, 4));
@@ -90,18 +92,31 @@ fn export_market_json(cfg: &Config, conn: &Connection, dir: &Path) -> Result<()>
             }
         }
         if cols[0].is_empty() {
-            continue;
+            return Ok(None);
         }
-        let slug = symbol_slug(&inst.symbol);
+        let slug = symbol_slug(symbol);
         let [date, close, sma50, sma200, vol21, rsi, dd, ret252] = cols;
         write_json(
             &dir.join("series").join(format!("{slug}.json")),
-            &json!({"symbol": inst.symbol, "name": inst.name, "date": date, "close": close, "sma_50": sma50,
+            &json!({"symbol": symbol, "name": name, "date": date, "close": close, "sma_50": sma50,
                     "sma_200": sma200, "vol_21d": vol21, "rsi_14": rsi, "drawdown_252d": dd, "ret_252d": ret252}),
         )?;
+        Ok(Some(slug))
+    };
+    let mut index = vec![];
+    for inst in cfg.fetchable_instruments() {
+        let Some(slug) = write_series(&inst.symbol, &inst.name)? else { continue };
         index.push(json!({"symbol": inst.symbol, "slug": slug, "name": inst.name, "asset_class": inst.asset_class,
                           "currency": inst.currency, "investable": inst.investable}));
     }
+    // 構成銘柄 (分析専用): 銘柄詳細チャートで選べるよう系列だけ出力する
+    let mut stocks = vec![];
+    for s in &cfg.stocks {
+        let Some(slug) = write_series(&s.symbol, &s.name)? else { continue };
+        stocks.push(json!({"symbol": s.symbol, "slug": slug, "name": s.name, "sector": s.sector, "groups": s.groups,
+                           "currency": s.currency(), "investable": false}));
+    }
+    write_json(&dir.join("stocks.json"), &json!(stocks))?;
     write_json(&dir.join("instruments.json"), &json!(index))?;
 
     // 市場の広がり
@@ -119,6 +134,29 @@ fn export_market_json(cfg: &Config, conn: &Connection, dir: &Path) -> Result<()>
     let [date, a200, a50, r21, v21] = cols;
     write_json(&dir.join("breadth.json"),
         &json!({"date": date, "pct_above_sma200": a200, "pct_above_sma50": a50, "avg_ret_21d": r21, "avg_vol_21d": v21}))?;
+
+    // 構成銘柄グループの集計の推移
+    let mut st = conn.prepare(
+        "SELECT strftime(date, '%Y-%m-%d'), pct_above_sma50, pct_above_sma200, median_ret_21d, ew_ret_63d, etf_ret_63d,
+                pct_beating_etf_63d, dispersion_63d
+         FROM constituent_breadth WHERE group_id = ? ORDER BY date",
+    )?;
+    let mut groups = vec![];
+    for g in &cfg.groups {
+        let mut cols: [Vec<Value>; 8] = Default::default();
+        let mut rows = st.query(params![g.id])?;
+        while let Some(r) = rows.next()? {
+            cols[0].push(json!(r.get::<_, String>(0)?));
+            for k in 1..8 {
+                cols[k].push(round(r.get(k)?, 4));
+            }
+        }
+        let [date, a50, a200, m21, ew63, etf63, beat, disp] = cols;
+        groups.push(json!({"id": g.id, "name": g.name, "etf": g.etf, "related_etfs": g.related_etfs, "date": date,
+            "pct_above_sma50": a50, "pct_above_sma200": a200, "median_ret_21d": m21, "ew_ret_63d": ew63,
+            "etf_ret_63d": etf63, "pct_beating_etf_63d": beat, "dispersion_63d": disp}));
+    }
+    write_json(&dir.join("constituents.json"), &json!(groups))?;
 
     // マクロ指標
     let mut st = conn.prepare("SELECT strftime(date, '%Y-%m-%d'), value FROM macro_observations WHERE series_id = ? ORDER BY date")?;

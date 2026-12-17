@@ -10,10 +10,11 @@
 最重要ルール:
 - `proposals/`、`public/`、`work/<他のエージェント>/` は読まない。DuckDB の `proposals*` テーブルも参照しない。
 - 入力は `invest brief --agent <ID>` が生成するブリーフのみ。提出は `invest submit` のみ。
+- 配分は ETF・現金等 (`config/universe.toml` の investable) のみ。個別株 (`config/constituents.toml`) は構成銘柄の分析専用で、配分には使わない。
 
 ## 開発時の情報
 
 - 主要ロジックはすべて Rust (`src/`)。ビルド: `cargo build --release`、テスト: `cargo test --release`
   (DuckDB をソースからビルドするため debug/release 両方をビルドすると時間がかかる。release に統一している)
 - テンプレート: `templates/` (minijinja)、フロントエンド: `assets/` (依存なしの JS。SQL 画面のみ DuckDB-WASM を CDN から読み込む)
-- 設定: `config/*.toml` (銘柄・ペルソナ・データソース・エージェント)
+- 設定: `config/*.toml` (銘柄・構成銘柄・ペルソナ・データソース・エージェント)

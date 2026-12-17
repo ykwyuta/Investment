@@ -141,6 +141,10 @@ pub fn validate(cfg: &Config, p: &ProposalFile) -> Validation {
             sum += a.weight;
             match cfg.instrument(&a.symbol) {
                 Some(i) if i.investable => *by_class.entry(i.asset_class.clone()).or_default() += a.weight,
+                _ if cfg.stock(&a.symbol).is_some() => err(format!(
+                    "{ctx}: {} は構成銘柄の分析専用の個別株で、配分には使えません (ETF 等の investable な銘柄を使ってください)",
+                    a.symbol
+                )),
                 _ => err(format!("{ctx}: {} is not an investable symbol in config/universe.toml", a.symbol)),
             }
             if let Some(max) = persona.max_weight_per_symbol {

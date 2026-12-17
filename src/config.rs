@@ -90,6 +90,43 @@ pub struct Instrument {
     pub synthetic: bool,
 }
 
+/// 構成銘柄の分析に使う個別株 (配分には使えない分析専用データ)
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Stock {
+    pub symbol: String,
+    pub name: String,
+    pub sector: String,
+    pub groups: Vec<String>,
+}
+
+impl Stock {
+    /// ティッカーから地域と通貨を判定する (.T は東証)
+    pub fn region(&self) -> &'static str {
+        if self.symbol.ends_with(".T") { "JP" } else { "US" }
+    }
+    pub fn currency(&self) -> &'static str {
+        if self.symbol.ends_with(".T") { "JPY" } else { "USD" }
+    }
+}
+
+/// ETF ごとの代表的な構成銘柄グループ
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ConstituentGroup {
+    pub id: String,
+    pub name: String,
+    pub etf: String,
+    #[serde(default)]
+    pub related_etfs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct ConstituentsFile {
+    #[serde(default)]
+    groups: Vec<ConstituentGroup>,
+    #[serde(default)]
+    stocks: Vec<Stock>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct UniverseFile {
     instruments: Vec<Instrument>,
@@ -153,6 +190,9 @@ pub struct Config {
     pub root: PathBuf,
     pub settings: Settings,
     pub instruments: Vec<Instrument>,
+    /// 構成銘柄の分析用 (config/constituents.toml、無ければ空)
+    pub groups: Vec<ConstituentGroup>,
+    pub stocks: Vec<Stock>,
     pub sources: Sources,
     pub personas: Vec<Persona>,
 }
@@ -169,10 +209,15 @@ impl Config {
         let universe: UniverseFile = read_toml(&cfg.join("universe.toml"))?;
         let sources: Sources = read_toml(&cfg.join("sources.toml"))?;
         let personas: PersonasFile = read_toml(&cfg.join("personas.toml"))?;
+        let constituents_path = cfg.join("constituents.toml");
+        let constituents: ConstituentsFile =
+            if constituents_path.exists() { read_toml(&constituents_path)? } else { ConstituentsFile::default() };
         let c = Config {
             root: root.to_path_buf(),
             settings,
             instruments: universe.instruments,
+            groups: constituents.groups,
+            stocks: constituents.stocks,
             sources,
             personas: personas.personas,
         };
@@ -181,6 +226,26 @@ impl Config {
     }
 
     fn check(&self) -> Result<()> {
+        for g in &self.groups {
+            anyhow::ensure!(
+                self.instrument(&g.etf).map(|i| i.investable && !i.synthetic).unwrap_or(false),
+                "constituent group {}: etf {} must be an investable instrument in universe.toml",
+                g.id,
+                g.etf
+            );
+            for e in &g.related_etfs {
+                anyhow::ensure!(self.instrument(e).is_some(), "constituent group {}: unknown related etf {e}", g.id);
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for s in &self.stocks {
+            anyhow::ensure!(seen.insert(s.symbol.as_str()), "stock {} is listed twice", s.symbol);
+            anyhow::ensure!(self.instrument(&s.symbol).is_none(), "stock {} is also in universe.toml", s.symbol);
+            anyhow::ensure!(!s.groups.is_empty(), "stock {} has no group", s.symbol);
+            for g in &s.groups {
+                anyhow::ensure!(self.groups.iter().any(|x| &x.id == g), "stock {}: unknown group {g}", s.symbol);
+            }
+        }
         for p in &self.personas {
             let sum: f64 = p.benchmark.values().sum();
             anyhow::ensure!((sum - 1.0).abs() < 1e-6, "persona {}: benchmark weights sum to {sum}", p.id);
@@ -213,6 +278,16 @@ impl Config {
     pub fn fetchable_instruments(&self) -> impl Iterator<Item = &Instrument> {
         self.instruments.iter().filter(|i| !i.synthetic)
     }
+    pub fn stock(&self, symbol: &str) -> Option<&Stock> {
+        self.stocks.iter().find(|s| s.symbol == symbol)
+    }
+    /// 価格を取得・加工する全シンボル (ETF・指標 + 構成銘柄)
+    pub fn price_symbols(&self) -> impl Iterator<Item = &str> {
+        self.fetchable_instruments().map(|i| i.symbol.as_str()).chain(self.stocks.iter().map(|s| s.symbol.as_str()))
+    }
+    pub fn group_members<'a>(&'a self, group: &'a str) -> impl Iterator<Item = &'a Stock> + 'a {
+        self.stocks.iter().filter(move |s| s.groups.iter().any(|g| g == group))
+    }
 }
 
 /// 銘柄コードをファイル名に使える形に変換する (例: "^N225" -> "N225", "USDJPY=X" -> "USDJPY_X")
@@ -242,5 +317,9 @@ mod tests {
         let c = Config::load(root).expect("config loads");
         assert!(c.personas.len() >= 3);
         assert!(c.instrument("CASH_JPY").unwrap().synthetic);
+        assert!(!c.groups.is_empty());
+        for g in &c.groups {
+            assert!(c.group_members(&g.id).count() >= 5, "group {} has too few members", g.id);
+        }
     }
 }

@@ -81,6 +81,38 @@ CREATE TABLE IF NOT EXISTS market_breadth (
     avg_vol_21d      DOUBLE
 );
 
+-- 構成銘柄の分析用の個別株 (配分には使えない)
+CREATE TABLE IF NOT EXISTS stocks (
+    symbol   VARCHAR PRIMARY KEY,
+    name     VARCHAR NOT NULL,
+    sector   VARCHAR,
+    region   VARCHAR,
+    currency VARCHAR,
+    groups   VARCHAR[]
+);
+
+CREATE TABLE IF NOT EXISTS constituent_groups (
+    group_id     VARCHAR PRIMARY KEY,
+    name         VARCHAR,
+    etf          VARCHAR,
+    related_etfs VARCHAR[]
+);
+
+CREATE TABLE IF NOT EXISTS constituent_breadth (
+    group_id            VARCHAR NOT NULL,
+    date                DATE NOT NULL,
+    n_members           INTEGER,
+    pct_above_sma50     DOUBLE,
+    pct_above_sma200    DOUBLE,
+    median_ret_21d      DOUBLE,
+    median_ret_63d      DOUBLE,
+    ew_ret_63d          DOUBLE,
+    etf_ret_63d         DOUBLE,
+    pct_beating_etf_63d DOUBLE,
+    dispersion_63d      DOUBLE,
+    PRIMARY KEY (group_id, date)
+);
+
 CREATE TABLE IF NOT EXISTS data_quality_events (
     symbol  VARCHAR NOT NULL,
     date    DATE NOT NULL,
@@ -169,6 +201,21 @@ pub fn sync_reference(conn: &Connection, cfg: &crate::config::Config) -> Result<
         tx.execute(
             "INSERT OR REPLACE INTO instruments VALUES (?, ?, ?, ?, ?, ?, ?)",
             duckdb::params![i.symbol, i.name, i.asset_class, i.region, i.currency, i.investable, i.synthetic],
+        )?;
+    }
+    // 設定から外した個別株・グループは参照テーブルからも外す (価格履歴は残す)
+    tx.execute("DELETE FROM stocks", [])?;
+    for s in &cfg.stocks {
+        tx.execute(
+            "INSERT INTO stocks VALUES (?, ?, ?, ?, ?, ?::VARCHAR[])",
+            duckdb::params![s.symbol, s.name, s.sector, s.region(), s.currency(), serde_json::to_string(&s.groups)?],
+        )?;
+    }
+    tx.execute("DELETE FROM constituent_groups", [])?;
+    for g in &cfg.groups {
+        tx.execute(
+            "INSERT INTO constituent_groups VALUES (?, ?, ?, ?::VARCHAR[])",
+            duckdb::params![g.id, g.name, g.etf, serde_json::to_string(&g.related_etfs)?],
         )?;
     }
     for s in &cfg.sources.fred {

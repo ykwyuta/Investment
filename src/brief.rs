@@ -152,7 +152,9 @@ pub fn to_markdown(b: &Brief) -> String {
             br.date, upct(br.pct_above_sma200), upct(br.pct_above_sma200_1m_ago), upct(br.pct_above_sma50), pct(br.avg_ret_21d), upct(br.avg_vol_21d));
     }
 
-    let _ = writeln!(m, "\n## 2. マクロ指標\n");
+    write_constituents(&mut m, &s.constituents);
+
+    let _ = writeln!(m, "\n## 3. マクロ指標\n");
     let _ = writeln!(m, "| ID | 名称 | 日付 | 値 | 1ヶ月変化 | 1年変化 |\n|---|---|---|---:|---:|---:|");
     for x in &s.macro_series {
         let _ = writeln!(m, "| {} | {} | {} | {:.2} {} | {} | {} |", x.series_id, x.name, x.date, x.value, x.unit,
@@ -160,7 +162,7 @@ pub fn to_markdown(b: &Brief) -> String {
     }
 
     let c = &s.correlation;
-    let _ = writeln!(m, "\n## 3. 相関行列 (投資対象, 直近{}営業日の日次リターン)\n", c.window_days);
+    let _ = writeln!(m, "\n## 4. 相関行列 (投資対象, 直近{}営業日の日次リターン)\n", c.window_days);
     let _ = writeln!(m, "| | {} |", c.symbols.join(" | "));
     let _ = writeln!(m, "|---|{}", "---:|".repeat(c.symbols.len()));
     for (i, sym) in c.symbols.iter().enumerate() {
@@ -168,7 +170,7 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m, "| {} | {} |", sym, row.join(" | "));
     }
 
-    let _ = writeln!(m, "\n## 4. 直近のニュース見出し\n");
+    let _ = writeln!(m, "\n## 5. 直近のニュース見出し\n");
     if s.headlines.is_empty() {
         let _ = writeln!(m, "(該当なし)");
     }
@@ -176,7 +178,7 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m, "- {} [{}] {}", h.published_at, h.source, h.title);
     }
 
-    let _ = writeln!(m, "\n## 5. ペルソナ\n");
+    let _ = writeln!(m, "\n## 6. ペルソナ\n");
     for p in b.personas {
         let _ = writeln!(m, "### `{}` {}\n", p.id, p.name);
         let _ = writeln!(m, "- {}歳 / {} / リスク許容度 {}/5 / 投資期間 {}年", p.age, p.occupation, p.risk_tolerance, p.horizon_years);
@@ -198,12 +200,12 @@ pub fn to_markdown(b: &Brief) -> String {
         let _ = writeln!(m);
     }
 
-    let _ = writeln!(m, "## 6. 使用可能な銘柄 (allocation の symbol)\n");
+    let _ = writeln!(m, "## 7. 使用可能な銘柄 (allocation の symbol)\n");
     for i in &b.investable {
         let _ = writeln!(m, "- `{}` {} ({}, {})", i.symbol, i.name, i.asset_class, i.currency);
     }
 
-    let _ = writeln!(m, "\n## 7. あなた自身の過去の提案と事後評価 (円建て)\n");
+    let _ = writeln!(m, "\n## 8. あなた自身の過去の提案と事後評価 (円建て)\n");
     if b.own_history.is_empty() {
         let _ = writeln!(m, "(過去の提案はありません)");
     }
@@ -218,8 +220,40 @@ pub fn to_markdown(b: &Brief) -> String {
         }
         let _ = writeln!(m);
     }
-    let _ = writeln!(m, "## 8. 出力\n\n`proposal.template.json` を埋めて `proposal.json` として保存し、`invest submit` で提出してください。スキーマは `docs/proposal-schema.md` を参照。");
+    let _ = writeln!(m, "## 9. 出力\n\n`proposal.template.json` を埋めて `proposal.json` として保存し、`invest submit` で提出してください。スキーマは `docs/proposal-schema.md` を参照。");
     m
+}
+
+fn write_constituents(m: &mut String, groups: &[stats::GroupSnapshot]) {
+    let _ = writeln!(m, "\n## 2. ETF の構成銘柄 (分析専用・配分には使えません)\n");
+    let _ = writeln!(m, "代表的な大型構成銘柄を等ウェイトで集計し、ETF の値動きの中身 (上昇の裾野の広さ・牽引役・業種) を示します。");
+    let _ = writeln!(m, "個別株は allocation に入れられません。判断は ETF の配分に反映してください。\n");
+    if groups.is_empty() {
+        let _ = writeln!(m, "(データなし)");
+        return;
+    }
+    let _ = writeln!(m, "| グループ | ETF | 日付 | 銘柄数 | SMA50より上 | SMA200より上 (1ヶ月前) | 1ヶ月中央値 | 3ヶ月中央値 | 3ヶ月 等ウェイト平均 | 3ヶ月 ETF | ETFに勝つ銘柄 | ばらつき(3ヶ月) |");
+    let _ = writeln!(m, "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    for g in groups {
+        let _ = writeln!(m, "| {} | {} | {} | {}/{} | {} | {} ({}) | {} | {} | {} | {} | {} | {} |",
+            g.name, g.etf, g.date, g.n_members, g.total_members, upct(g.pct_above_sma50), upct(g.pct_above_sma200),
+            upct(g.pct_above_sma200_1m_ago), pct(g.median_ret_21d), pct(g.median_ret_63d), pct(g.ew_ret_63d),
+            pct(g.etf_ret_63d), upct(g.pct_beating_etf_63d), upct(g.dispersion_63d));
+    }
+    let _ = writeln!(m, "\n読み方: ETF は時価総額加重、構成銘柄の集計は等ウェイト。ETF が等ウェイト平均を大きく上回り「ETFに勝つ銘柄」の割合が低いときは、少数の大型株が指数を牽引している (上昇の裾野が狭く、牽引役の失速に弱い)。逆に ETF が等ウェイト平均を下回り「ETFに勝つ銘柄」が多いときは、大型株 (下位に並ぶ銘柄) が指数の足を引っ張っている。");
+    for g in groups {
+        let _ = writeln!(m, "\n### {} (ETF: {}{})\n", g.name, g.etf,
+            if g.related_etfs.is_empty() { String::new() } else { format!(", 関連: {}", g.related_etfs.join(", ")) });
+        let _ = writeln!(m, "| 業種 | 銘柄数 | 1ヶ月中央値 | 3ヶ月中央値 | SMA50より上 |\n|---|---:|---:|---:|---:|");
+        for sct in &g.sectors {
+            let _ = writeln!(m, "| {} | {} | {} | {} | {} |", sct.sector, sct.n, pct(sct.median_ret_21d), pct(sct.median_ret_63d), upct(sct.pct_above_sma50));
+        }
+        let fmt = |v: &[stats::StockMove]| -> String {
+            v.iter().map(|x| format!("{} {} ({} / 3ヶ月 {})", x.symbol, x.name, pct(x.ret_21d), pct(x.ret_63d))).collect::<Vec<_>>().join(", ")
+        };
+        let _ = writeln!(m, "\n- 1ヶ月の上位: {}", fmt(&g.leaders));
+        let _ = writeln!(m, "- 1ヶ月の下位: {}", fmt(&g.laggards));
+    }
 }
 
 pub fn template(cfg: &Config, b: &Brief) -> serde_json::Value {
